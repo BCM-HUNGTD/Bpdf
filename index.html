@@ -126,7 +126,12 @@
   }
   .page-card:hover{ box-shadow: 0 6px 18px var(--shadow); transform: translateY(-2px); }
   .page-card.dragging{ opacity: 0.35; }
-  .page-card.drag-over{ outline: 2px dashed var(--orange); outline-offset: 3px; }
+  .page-card.drag-over{ outline: none; }
+  .page-card.drag-over::before { 
+    content: ''; position: absolute; left: -11px; top: 0; bottom: 0; width: 4px; 
+    background: var(--orange); border-radius: 4px; z-index: 10; 
+    box-shadow: 0 0 6px var(--orange-soft-strong); 
+  }
   .page-card.selected{ outline: 2.5px solid var(--orange); outline-offset: 2px; }
 
   .select-check{ position:absolute; top:8px; left:8px; z-index:5; }
@@ -318,10 +323,22 @@
   .rc-actions button{ width:auto; padding:6px 12px; }
 
   /* preview modal (before download) */
-  .preview-grid{ display:grid; grid-template-columns: repeat(auto-fill, minmax(150px,1fr)); gap:14px; max-height:440px; overflow-y:auto; padding:4px 2px; margin-bottom: 4px; }
-  .preview-page{ text-align:center; }
-  .preview-page .thumb-wrap{ width:100%; cursor:default; }
-  .preview-page .num{ font-size:11px; color:var(--text-muted); margin-top:5px; }
+  .preview-grid {
+    display: flex; flex-direction: column; gap: 20px;
+    max-height: 65vh; overflow-y: auto;
+    padding: 20px 24px; background: #EAE8E3;
+    border: 1px solid var(--border); border-radius: 12px;
+    margin-bottom: 14px;
+  }
+  .preview-page { text-align: center; }
+  .preview-page .thumb-wrap {
+    width: 100%; height: auto; aspect-ratio: auto;
+    background: #fff; box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+    border: 1px solid var(--border); border-radius: 4px;
+    padding: 0; display: block;
+  }
+  .preview-page .thumb-wrap canvas { max-width: 100%; height: auto !important; display: block; border-radius: 4px; margin: 0 auto; }
+  .preview-page .num { font-size: 13px; font-weight: 700; color: var(--text-muted); margin-top: 10px; }
 
   /* fullscreen viewer */
   .viewer-backdrop{
@@ -597,10 +614,7 @@
       <button class="nav-btn" id="deleteRangeBtn"><span class="ico">🧹</span> Xóa theo khoảng trang</button>
     </div>
 
-    <div class="nav-section">
-      <div class="nav-label">Khác</div>
-      <button class="nav-btn" id="clearBtn"><span class="ico">🗑</span> Xóa hết trang</button>
-    </div>
+    
 
     <div class="sidebar-footer">
       Chạy hoàn toàn trên trình duyệt. Không upload file lên máy chủ.<br><br>
@@ -616,7 +630,7 @@
     </div>
 
     <div class="workspace-toolbar">
-      <button class="chip-btn" id="selectModeBtn">☑ Chọn nhiều</button>
+      <button class="chip-btn" id="selectModeBtn">☑ Chọn để thao tác</button>
     </div>
 
     <div id="batchActionBar" class="batch-bar" style="display:none;">
@@ -861,7 +875,7 @@
 
 <!-- ============ Modal: Xem trước trước khi tải xuống ============ -->
 <div id="previewModalBackdrop" class="modal-backdrop" style="display:none;">
-  <div class="modal-box" style="max-width:760px;">
+  <div class="modal-box" style="max-width: 860px;">
     <div class="modal-head">
       <div>
         <h3 id="previewTitle">Xem trước tài liệu</h3>
@@ -931,7 +945,6 @@ const importMainBtn = document.getElementById('importMainBtn');
 const exportBtn = document.getElementById('exportBtn');
 const splitRangeBtn = document.getElementById('splitRangeBtn');
 const deleteRangeBtn = document.getElementById('deleteRangeBtn');
-const clearBtn = document.getElementById('clearBtn');
 const grid = document.getElementById('grid');
 const emptyOutputMsg = document.getElementById('emptyOutputMsg');
 const outputZone = document.getElementById('outputZone');
@@ -968,7 +981,7 @@ function stripPdfExt(name){
 }
 function safePdfFileName(name){
   return (name || 'tai-lieu')
-    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/[\/:*?"<>|]+/g, '-')
     .replace(/\s+/g, ' ')
     .trim() || 'tai-lieu';
 }
@@ -1054,14 +1067,7 @@ mainDropzone.addEventListener('click', ()=> mainFileInput.click());
 ['dragleave','drop'].forEach(evt=> mainDropzone.addEventListener(evt, e=>{ e.preventDefault(); e.stopPropagation(); mainDropzone.classList.remove('drag'); }));
 mainDropzone.addEventListener('drop', e=> handleMainFiles(e.dataTransfer.files));
 
-clearBtn.addEventListener('click', ()=>{
-  outputPages = [];
-  mainDocumentName = 'tai-lieu';
-  originalMainPageCount = 0;
-  selectedIds.clear();
-  pushHistory();
-  renderOutput();
-});
+
 exportBtn.addEventListener('click', exportPdf);
 if(splitRangeBtn) splitRangeBtn.addEventListener('click', openSplitRangeModal);
 if(deleteRangeBtn) deleteRangeBtn.addEventListener('click', openDeleteRangeModal);
@@ -1452,7 +1458,7 @@ let lastClickedIndex = null;
 selectModeBtn.addEventListener('click', ()=>{
   selectMode = !selectMode;
   selectModeBtn.classList.toggle('active', selectMode);
-  selectModeBtn.textContent = selectMode ? '✕ Thoát chọn nhiều' : '☑ Chọn nhiều';
+  selectModeBtn.textContent = selectMode ? '✕ Hủy thao tác' : '☑ Chọn để thao tác';
   if(!selectMode){ selectedIds.clear(); }
   updateBatchBar();
   renderOutput();
@@ -1816,7 +1822,7 @@ function renderPreviewPage(pdfjsDoc, pageIndex, wrapEl){
     try{
       const page = await pdfjsDoc.getPage(pageIndex+1);
       const baseViewport = page.getViewport({ scale: 1, rotation: page.rotate });
-      const targetWidth = 220;
+      const targetWidth = 1000; // Render độ phân giải cao để đọc chữ rõ nét
       const scale = targetWidth / baseViewport.width;
       const viewport = page.getViewport({ scale, rotation: page.rotate });
       const canvas = document.createElement('canvas');
