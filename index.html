@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://unpkg.com/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <style>
   :root{
@@ -40,7 +41,6 @@
     min-height:100%;
     -webkit-font-smoothing: antialiased;
   }
-  .mono{ font-family:'JetBrains Mono', 'Courier New', monospace; }
 
   .app{ display:grid; grid-template-columns: 256px 1fr 302px; min-height:100vh; }
 
@@ -682,6 +682,70 @@
   .card-insert-btn.before { left: -14px; }
   .card-insert-btn.after { right: -14px; }
 
+
+  /* ================= Object Editor ================= */
+  .object-editor-box{ max-width:1180px; padding:22px 24px 20px; }
+  .object-editor-layout{ display:grid; grid-template-columns:92px minmax(0,1fr) 300px; gap:14px; height:72vh; min-height:520px; }
+  .object-page-strip{ border:1px solid var(--border); border-radius:14px; background:#F8F5F0; padding:9px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; }
+  .object-page-tab{ border:1px solid var(--border); background:#fff; border-radius:10px; padding:8px 6px; cursor:pointer; font-family:inherit; font-size:11px; font-weight:800; color:var(--text-muted); transition:.12s ease; }
+  .object-page-tab:hover{ border-color:var(--orange); color:var(--orange-dark); }
+  .object-page-tab.active{ background:var(--orange); border-color:var(--orange-dark); color:#fff; box-shadow:0 6px 14px rgba(241,90,16,.22); }
+  .object-stage-shell{ position:relative; border-radius:14px; overflow:auto; background:#26262A; border:1px solid #333338; display:flex; align-items:flex-start; justify-content:center; padding:18px; }
+  .object-stage{ position:relative; background:#fff; box-shadow:0 12px 36px rgba(0,0,0,.30); flex:0 0 auto; }
+  .object-stage canvas{ display:block; }
+  .object-text-layer{ position:absolute; inset:0; overflow:hidden; }
+  .object-hit{ position:absolute; border:1px dashed transparent; background:transparent; cursor:text; min-width:4px; min-height:8px; transform-origin:0 0; }
+  .object-hit:hover{ border-color:rgba(241,90,16,.70); background:rgba(241,90,16,.08); }
+  .object-hit.selected{ border:2px solid var(--orange); background:rgba(241,90,16,.11); box-shadow:0 0 0 2px rgba(255,255,255,.7); z-index:4; }
+  .object-inspector{ border:1px solid var(--border); border-radius:14px; background:#fff; padding:14px; overflow-y:auto; }
+  .object-inspector h4{ margin:0 0 4px; font-size:14px; }
+  .object-inspector-sub{ font-size:11.5px; line-height:1.5; color:var(--text-muted); margin-bottom:12px; }
+  .object-status{ padding:9px 10px; border-radius:10px; border:1px solid var(--border); font-size:11.5px; line-height:1.45; margin-bottom:12px; background:#FAFAF8; }
+  .object-status.ok{ background:#F1FBF3; border-color:#B9DFC1; color:#246B34; }
+  .object-status.warn{ background:#FFF8EB; border-color:#E9D29D; color:#7A5813; }
+  .object-status.bad{ background:#FFF0EC; border-color:#F2C0B2; color:#9A3218; }
+  .object-field{ margin-bottom:10px; }
+  .object-field label{ display:block; font-size:11px; font-weight:800; color:var(--text-muted); margin-bottom:5px; }
+  .object-field textarea,.object-field input{ width:100%; border:1px solid var(--border-strong); border-radius:9px; padding:9px 10px; font:inherit; font-size:12.5px; background:#fff; outline:none; }
+  .object-field textarea{ min-height:90px; resize:vertical; }
+  .object-field textarea:focus,.object-field input:focus{ border-color:var(--orange); box-shadow:0 0 0 3px var(--orange-soft); }
+  .object-meta-compact{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:10px 0 8px; }
+  .object-meta-main{ border:1px solid var(--border); background:#FAFAF8; border-radius:11px; padding:9px 10px; min-width:0; }
+  .object-meta-main span{ display:block; font-size:10px; font-weight:700; color:var(--text-muted); margin-bottom:3px; }
+  .object-meta-main b{ display:block; font-size:12px; line-height:1.35; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .object-actions{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .object-actions button{ border:1px solid var(--border); border-radius:10px; background:#fff; padding:9px 8px; cursor:pointer; font-family:inherit; font-size:11.5px; font-weight:800; }
+  .object-actions button:hover{ background:var(--orange-soft); border-color:var(--orange); color:var(--orange-dark); }
+  .object-actions button.primary{ background:var(--orange); border-color:var(--orange-dark); color:#fff; }
+  .object-actions button.danger:hover{ background:var(--danger); border-color:var(--danger); color:#fff; }
+  .object-actions button:disabled{ opacity:.35; cursor:not-allowed; }
+  .object-toolbar{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:12px; flex-wrap:wrap; }
+  .object-toolbar .left,.object-toolbar .right{ display:flex; align-items:center; gap:8px; }
+  .object-pill{ display:inline-flex; align-items:center; gap:5px; border-radius:999px; background:#FFF1E7; color:var(--orange-dark); border:1px solid rgba(241,90,16,.24); padding:4px 8px; font-size:10px; font-weight:800; }
+  .object-font-box{ border:1px solid var(--border); border-radius:12px; padding:10px; margin-bottom:12px; background:linear-gradient(180deg,#FFFDFB,#FAF7F2); }
+  .object-font-box-simple{ padding:9px 10px; }
+  .object-font-simple-row{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .object-check-simple{ margin:0; flex:1; min-width:150px; font-weight:700; }
+  .object-font-change{ border:1px solid var(--border); border-radius:9px; background:#fff; padding:6px 9px; cursor:pointer; font:inherit; font-size:10.5px; font-weight:800; }
+  .object-font-change:hover{ border-color:var(--orange); color:var(--orange-dark); background:var(--orange-soft); }
+  .object-export-btn{ background:var(--orange)!important; border-color:var(--orange-dark)!important; color:#fff!important; }
+  .object-export-btn:hover{ background:var(--orange-dark)!important; color:#fff!important; }
+  .object-check{ display:flex; align-items:flex-start; gap:7px; margin-top:8px; font-size:10.5px; line-height:1.35; color:var(--text-muted); cursor:pointer; }
+  .object-check input{ margin-top:2px; accent-color:var(--orange); }
+  .object-hit.text-hit{ z-index:4; }
+  .object-hit.graphic-hit{ z-index:2; cursor:move; border-style:dashed; background:rgba(56,132,255,.025); }
+  .object-hit.graphic-hit:hover{ border-color:rgba(46,112,214,.78); background:rgba(46,112,214,.08); }
+  .object-hit.graphic-hit.selected{ border-color:#2E70D6; background:rgba(46,112,214,.10); box-shadow:0 0 0 2px rgba(255,255,255,.78); z-index:5; }
+  .object-hit.graphic-hit.line-object{ min-height:10px; min-width:10px; }
+  .object-hit.graphic-hit.background-object{ z-index:1; }
+  .object-graphic-panel{ display:none; border:1px solid var(--border); background:#FAFAF8; border-radius:12px; padding:10px; margin-bottom:10px; }
+  .object-graphic-meta{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .object-graphic-meta>div{ border:1px solid var(--border); background:#fff; border-radius:10px; padding:8px 9px; min-width:0; }
+  .object-graphic-meta span{ display:block; font-size:10px; color:var(--text-muted); font-weight:700; margin-bottom:3px; }
+  .object-graphic-meta b{ display:block; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .object-drag-hint{ margin-top:8px; font-size:10.5px; line-height:1.4; color:var(--text-muted); }
+  @media(max-width:900px){ .object-editor-layout{ grid-template-columns:1fr; height:auto; } .object-page-strip{ flex-direction:row; max-height:none; overflow-x:auto; } .object-stage-shell{ min-height:420px; } .object-inspector{ max-height:none; } }
+
 </style>
 </head>
 <body>
@@ -718,6 +782,7 @@
       <button class="nav-btn" id="openOverlayBtn"><span class="ico">🧩</span> Ghép lồng 2 PDF</button>
       <button class="nav-btn" id="openStampBtn"><span class="ico">🖋</span> Đóng dấu / chữ ký</button>
       <button class="nav-btn" id="openRotationCheckBtn"><span class="ico">🧭</span> Kiểm tra hướng trang</button>
+      <button class="nav-btn" id="openObjectEditorBtn"><span class="ico">🧬</span> Edit object</button>
     </div>
 
     <div class="nav-section">
@@ -889,7 +954,7 @@
 
     <div class="modal-section">
       <div class="modal-section-title">Xem trước vị trí (trang đầu được chọn)</div>
-      <div id="stampPreviewWrap" class="stamp-preview-wrap">
+      <div class="stamp-preview-wrap">
         <div id="stampPreviewPage" class="thumb-wrap" style="width:100%;"></div>
         <img id="stampPreviewImg" style="display:none;">
       </div>
@@ -912,6 +977,76 @@
     <div class="modal-actions">
       <button class="nav-btn btn-plain" id="rotationCheckCancel">Đóng</button>
       <button class="nav-btn orange" id="rotationCheckApplyAll">✓ Áp dụng tất cả gợi ý</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- ============ Modal: Edit object ============ -->
+<div id="objectEditorModalBackdrop" class="modal-backdrop" style="display:none;">
+  <div class="modal-box object-editor-box">
+    <div class="modal-head">
+      <div>
+        <h3>🧬 Edit object</h3>
+        <p class="modal-desc" style="margin-bottom:0;">Chọn chữ, hình ảnh, đường hoặc hình vector để chỉnh sửa trực tiếp.</p>
+      </div>
+      <button class="modal-x" id="objectEditorClose">✕</button>
+    </div>
+
+    <div class="object-toolbar">
+      <div class="left">
+        <button class="chip-btn" id="objectPrevPage">← Trang trước</button>
+        <button class="chip-btn" id="objectNextPage">Trang sau →</button>
+        <span class="count" id="objectPageLabel">Trang 1 / 1</span>
+      </div>
+      <div class="right">
+        <span class="object-pill" id="nativeEngineBadge">Đang kiểm tra engine…</span>
+        <button class="chip-btn object-export-btn" id="objectExportPdfBtn">⬇ Xuất PDF</button>
+      </div>
+    </div>
+
+    <div class="object-editor-layout">
+      <div class="object-page-strip" id="objectPageStrip"></div>
+      <div class="object-stage-shell">
+        <div class="object-stage" id="objectStage">
+          <canvas id="objectCanvas"></canvas>
+          <div class="object-text-layer" id="objectTextLayer"></div>
+        </div>
+      </div>
+      <aside class="object-inspector">
+        <h4 id="objectInspectorTitle">Chỉnh sửa object</h4>
+        <div class="object-inspector-sub" id="objectInspectorSub">Chọn một object trên trang.</div>
+        <div class="object-status warn" id="objectCapability">Chưa chọn object.</div>
+        <div class="object-font-box object-font-box-simple" id="objectFontBox" style="display:none;">
+          <div class="object-font-simple-row">
+            <label class="object-check object-check-simple"><input type="checkbox" id="objectAutoFallbackFont" checked> Tự dùng Noto Sans khi cần</label>
+            <span class="object-pill" id="objectReplacementFontBadge">Đang nạp…</span>
+            <button type="button" id="objectChooseFont" class="object-font-change">Đổi font</button>
+          </div>
+          <input type="file" id="objectReplacementFontInput" accept=".ttf,.otf,font/ttf,font/otf,application/x-font-ttf,application/x-font-opentype" style="display:none;">
+        </div>
+        <div class="object-field" id="objectTextField" style="display:none;">
+          <label>NỘI DUNG</label>
+          <textarea id="objectTextValue" disabled placeholder="Chọn một text object trên trang"></textarea>
+        </div>
+        <div class="object-meta-compact" id="objectTextMeta" style="display:none;">
+          <div class="object-meta-main"><span>Font</span><b id="objectFontMeta">—</b></div>
+          <div class="object-meta-main"><span>Cỡ chữ</span><b id="objectFontSizeMeta">—</b></div>
+        </div>
+        <div class="object-graphic-panel" id="objectGraphicPanel">
+          <div class="object-graphic-meta">
+            <div><span>Loại</span><b id="objectGraphicType">—</b></div>
+            <div><span>Vị trí</span><b id="objectGraphicPosition">—</b></div>
+          </div>
+          <div class="object-drag-hint">Kéo trực tiếp object trên trang để di chuyển.</div>
+        </div>
+        <div class="object-actions">
+          <button class="primary" id="objectApplyText" disabled style="display:none;">✓ Sửa text</button>
+          <button class="danger" id="objectDeleteText" disabled>🗑 Xóa object</button>
+          <button id="objectUndoEdit" disabled>↶ Khôi phục object</button>
+          <button id="objectRefreshPreview">↻ Refresh</button>
+        </div>
+      </aside>
     </div>
   </div>
 </div>
@@ -997,7 +1132,7 @@
     <p class="modal-desc">Chọn trang ở thanh bên trái để xem chi tiết. Phóng to/thu nhỏ bằng nút công cụ hoặc giữ Ctrl + Cuộn chuột.</p>
     <div id="previewChangeSummary" style="display:none; margin:0 0 14px; padding:12px 14px; border:1px solid var(--orange-soft-strong); border-radius:12px; background:var(--orange-soft); font-size:13px; line-height:1.6;"></div>
     
-    <div class="preview-wrapper-stage" id="previewStageWrap">
+    <div class="preview-wrapper-stage">
       <div class="preview-toolbar">
         <button class="icon-btn" id="previewZoomOut" title="Thu nhỏ (-)">🔍 -</button>
         <span class="preview-zoom-label" id="previewZoomLabel">100%</span>
@@ -1042,6 +1177,10 @@
 </div>
 
 <script>
+if(!window.pdfjsLib || !window.PDFLib){
+  document.body.innerHTML='<div style="max-width:680px;margin:12vh auto;padding:24px;font-family:Inter,Arial,sans-serif;background:#fff;border:1px solid #ddd;border-radius:16px"><h2 style="margin-top:0">Không tải được thư viện PDF</h2><p>Vui lòng kiểm tra kết nối Internet rồi tải lại trang. BPdf cần PDF.js và pdf-lib để hoạt động.</p></div>';
+  throw new Error('Thiếu PDF.js hoặc pdf-lib');
+}
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 const { PDFDocument, degrees } = PDFLib;
 
@@ -1093,6 +1232,41 @@ const batchCountLabel = document.getElementById('batchCountLabel');
 
 const undoBtn = document.getElementById('undoBtn');
 const redoBtn = document.getElementById('redoBtn');
+
+// Edit object
+const openObjectEditorBtn = document.getElementById('openObjectEditorBtn');
+const objectEditorModalBackdrop = document.getElementById('objectEditorModalBackdrop');
+const objectEditorClose = document.getElementById('objectEditorClose');
+const objectPrevPage = document.getElementById('objectPrevPage');
+const objectNextPage = document.getElementById('objectNextPage');
+const objectPageLabel = document.getElementById('objectPageLabel');
+const objectPageStrip = document.getElementById('objectPageStrip');
+const objectStage = document.getElementById('objectStage');
+const objectCanvas = document.getElementById('objectCanvas');
+const objectTextLayer = document.getElementById('objectTextLayer');
+const nativeEngineBadge = document.getElementById('nativeEngineBadge');
+const objectCapability = document.getElementById('objectCapability');
+const objectTextValue = document.getElementById('objectTextValue');
+const objectFontMeta = document.getElementById('objectFontMeta');
+const objectApplyText = document.getElementById('objectApplyText');
+const objectDeleteText = document.getElementById('objectDeleteText');
+const objectUndoEdit = document.getElementById('objectUndoEdit');
+const objectRefreshPreview = document.getElementById('objectRefreshPreview');
+const objectExportPdfBtn = document.getElementById('objectExportPdfBtn');
+const objectReplacementFontBadge = document.getElementById('objectReplacementFontBadge');
+const objectReplacementFontInput = document.getElementById('objectReplacementFontInput');
+const objectChooseFont = document.getElementById('objectChooseFont');
+const objectAutoFallbackFont = document.getElementById('objectAutoFallbackFont');
+const objectFontSizeMeta = document.getElementById('objectFontSizeMeta');
+const objectInspectorTitle = document.getElementById('objectInspectorTitle');
+const objectInspectorSub = document.getElementById('objectInspectorSub');
+const objectFontBox = document.getElementById('objectFontBox');
+const objectTextField = document.getElementById('objectTextField');
+const objectTextMeta = document.getElementById('objectTextMeta');
+const objectGraphicPanel = document.getElementById('objectGraphicPanel');
+const objectGraphicType = document.getElementById('objectGraphicType');
+const objectGraphicPosition = document.getElementById('objectGraphicPosition');
+
 
 let insertTargetIndex = null;
 const insertAtFileInput = document.getElementById('insertAtFileInput');
@@ -1201,18 +1375,22 @@ function pushHistory(){
 function undo(){
   if(historyIndex<=0) return;
   historyIndex--;
+  if(typeof objectNativePreviewToken!=='undefined') ++objectNativePreviewToken;
   outputPages = JSON.parse(JSON.stringify(historyStack[historyIndex]));
   selectedIds.clear();
   renderOutput();
   updateUndoRedoButtons();
+  if(objectEditorModalBackdrop && objectEditorModalBackdrop.style.display==='flex') renderObjectEditorPage();
 }
 function redo(){
   if(historyIndex>=historyStack.length-1) return;
   historyIndex++;
+  if(typeof objectNativePreviewToken!=='undefined') ++objectNativePreviewToken;
   outputPages = JSON.parse(JSON.stringify(historyStack[historyIndex]));
   selectedIds.clear();
   renderOutput();
   updateUndoRedoButtons();
+  if(objectEditorModalBackdrop && objectEditorModalBackdrop.style.display==='flex') renderObjectEditorPage();
 }
 function updateUndoRedoButtons(){
   undoBtn.disabled = historyIndex<=0;
@@ -1435,6 +1613,7 @@ function renderTray(sourceKey){
       for(const key of Array.from(thumbCache.keys())){
         if(key.startsWith(sourceKey + '|')) thumbCache.delete(key);
       }
+      clearNativeSourceCache(sourceKey);
       showStatus('Đã bỏ file khỏi panel ghép');
     } else {
       showStatus('Đã ẩn file khỏi panel. Các trang đã ghép vẫn giữ trong tài liệu chính.');
@@ -1704,6 +1883,7 @@ document.querySelectorAll('[data-batch]').forEach(btn=> btn.addEventListener('cl
 }));
 
 function renderOutput() {
+  pruneEditorCaches();
   grid.innerHTML = '';
   const has = outputPages.length > 0;
   emptyOutputMsg.style.display = has ? 'none' : 'block';
@@ -1736,6 +1916,7 @@ function renderOutput() {
       <div class="page-actions">
         <button class="icon-btn" data-action="rotate-left" title="Xoay trái">↺</button>
         <button class="icon-btn" data-action="rotate-right" title="Xoay phải">↻</button>
+        <button class="icon-btn" data-action="edit-object" title="Edit object">🧬</button>
         <button class="icon-btn danger" data-action="delete" title="Xóa trang">🗑</button>
       </div>
     `;
@@ -1786,6 +1967,7 @@ function renderOutput() {
 
     card.querySelector('[data-action="rotate-left"]').addEventListener('click', () => rotatePage(page.id, -90));
     card.querySelector('[data-action="rotate-right"]').addEventListener('click', () => rotatePage(page.id, 90));
+    card.querySelector('[data-action="edit-object"]').addEventListener('click', (e) => { e.stopPropagation(); openObjectEditor(idx); });
     card.querySelector('[data-action="delete"]').addEventListener('click', () => deletePage(page.id));
 
     card.querySelector('.thumb-wrap').addEventListener('click', (e) => {
@@ -1860,6 +2042,1126 @@ function deletePage(id){
   renderOutput();
 }
 
+// ================= Edit object engine =================
+let objectEditorIndex = 0;
+let objectSelected = null;
+let objectEditorRenderToken = 0;
+const nativePageContentCache = new Map();
+const objectOriginalTextItemsCache = new Map();
+
+function pruneEditorCaches(){
+  const livePageIds=new Set(outputPages.map(p=>p.id));
+  for(const key of objectOriginalTextItemsCache.keys()){
+    if(!livePageIds.has(key))objectOriginalTextItemsCache.delete(key);
+  }
+  const liveSourcePages=new Set(outputPages.map(p=>p.sourceKey+'|'+p.origPageIndex));
+  for(const key of nativePageContentCache.keys()){
+    if(!liveSourcePages.has(key))nativePageContentCache.delete(key);
+  }
+}
+
+function clearNativeSourceCache(sourceKey){
+  const prefix=sourceKey+'|';
+  for(const key of nativePageContentCache.keys()){
+    if(key.startsWith(prefix))nativePageContentCache.delete(key);
+  }
+}
+let nativeReplacementFontBytes = null;
+let nativeReplacementFontName = '';
+let nativeReplacementFontSource = '';
+let objectPendingReselectItemIndex = null;
+let objectPendingReselectGraphicIndex = null;
+let objectCurrentViewport = null;
+// Hủy các tác vụ preview native cũ khi trạng thái edit/undo/page đã thay đổi.
+let objectNativePreviewToken = 0;
+const nativeReplacementFontCache = new WeakMap();
+const NATIVE_NOTO_URL = 'https://cdn.jsdelivr.net/gh/openmaptiles/fonts@master/noto-sans/NotoSans-Regular.ttf';
+
+function nativeEngineAvailable(){
+  return !!(window.PDFLib && PDFLib.PDFName && PDFLib.decodePDFRawStream);
+}
+function nativeFontkitAvailable(){ return !!window.fontkit; }
+function bytesToPdfText(bytes){
+  let out='';
+  for(let i=0;i<bytes.length;i+=0x8000) out+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));
+  return out;
+}
+function pdfTextToBytes(text){
+  const out=new Uint8Array(text.length);
+  for(let i=0;i<text.length;i++) out[i]=text.charCodeAt(i)&255;
+  return out;
+}
+function concatBytes(parts){
+  const total=parts.reduce((n,p)=>n+p.length,0),out=new Uint8Array(total);let off=0;
+  for(const p of parts){out.set(p,off);off+=p.length;} return out;
+}
+function bytesToHex(bytes){ return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase(); }
+function hexToBytes(hex){
+  let clean=(hex||'').replace(/\s+/g,'');
+  if(clean.length%2) clean+='0';
+  const out=new Uint8Array(clean.length/2);
+  for(let i=0;i<clean.length;i+=2) out[i/2]=parseInt(clean.slice(i,i+2),16)||0;
+  return out;
+}
+function encodePdfHexBytes(bytes){ return '<'+bytesToHex(bytes)+'>'; }
+function isPdfWhitespace(ch){ return ch===' '||ch==='\t'||ch==='\r'||ch==='\n'||ch==='\f'||ch==='\0'; }
+function isPdfDelimiter(ch){ return !ch||isPdfWhitespace(ch)||'()<>[]{}/%'.includes(ch); }
+function skipPdfWsComments(text,i){
+  while(i<text.length){
+    if(isPdfWhitespace(text[i])){i++;continue;}
+    if(text[i]==='%'){while(i<text.length&&text[i]!=='\n'&&text[i]!=='\r')i++;continue;}
+    break;
+  }
+  return i;
+}
+function decodePdfLiteralBytes(body){
+  const out=[];
+  for(let i=0;i<body.length;i++){
+    const code=body.charCodeAt(i)&255;
+    if(body[i]!=='\\'){out.push(code);continue;}
+    if(i+1>=body.length) break;
+    const n=body[++i];
+    if(n==='n') out.push(10); else if(n==='r') out.push(13); else if(n==='t') out.push(9);
+    else if(n==='b') out.push(8); else if(n==='f') out.push(12);
+    else if(n==='\n'){} else if(n==='\r'){if(body[i+1]==='\n')i++;}
+    else if(/[0-7]/.test(n)){
+      let oct=n;
+      for(let k=0;k<2&&i+1<body.length&&/[0-7]/.test(body[i+1]);k++) oct+=body[++i];
+      out.push(parseInt(oct,8)&255);
+    }else out.push(n.charCodeAt(0)&255);
+  }
+  return new Uint8Array(out);
+}
+function readPdfLiteralToken(text,start){
+  let depth=1,j=start+1,escaped=false;
+  for(;j<text.length;j++){
+    const ch=text[j];
+    if(escaped){escaped=false;continue;}
+    if(ch==='\\'){escaped=true;continue;}
+    if(ch==='(')depth++; else if(ch===')'&&--depth===0)break;
+  }
+  if(depth!==0) return null;
+  return {type:'string',start,end:j+1,bytes:decodePdfLiteralBytes(text.slice(start+1,j)),raw:text.slice(start,j+1)};
+}
+function readPdfHexToken(text,start){
+  let j=start+1;
+  while(j<text.length&&text[j]!=='>')j++;
+  if(j>=text.length)return null;
+  return {type:'hex',start,end:j+1,bytes:hexToBytes(text.slice(start+1,j)),raw:text.slice(start,j+1)};
+}
+function readPdfNameToken(text,start){
+  let j=start+1;
+  while(j<text.length&&!isPdfDelimiter(text[j]))j++;
+  return {type:'name',start,end:j,value:text.slice(start+1,j),raw:text.slice(start,j)};
+}
+function readPdfWordToken(text,start){
+  let j=start;
+  while(j<text.length&&!isPdfDelimiter(text[j]))j++;
+  if(j===start){j++;}
+  const raw=text.slice(start,j),num=Number(raw);
+  return Number.isFinite(num)&&raw.trim()!=='' ? {type:'number',start,end:j,value:num,raw} : {type:'word',start,end:j,value:raw,raw};
+}
+function readPdfArrayToken(text,start){
+  let i=start+1,items=[];
+  while(i<text.length){
+    i=skipPdfWsComments(text,i);
+    if(i>=text.length)return null;
+    if(text[i]===']')return {type:'array',start,end:i+1,items,raw:text.slice(start,i+1)};
+    const t=readPdfToken(text,i,true);
+    if(!t)return null;
+    items.push(t);i=t.end;
+  }
+  return null;
+}
+function readPdfToken(text,start,inArray=false){
+  let i=skipPdfWsComments(text,start);
+  if(i>=text.length)return null;
+  const ch=text[i];
+  if(ch==='(')return readPdfLiteralToken(text,i);
+  if(ch==='<'&&text[i+1]!=='<')return readPdfHexToken(text,i);
+  if(ch==='[')return readPdfArrayToken(text,i);
+  if(ch==='/')return readPdfNameToken(text,i);
+  if(ch==='<'&&text[i+1]==='<')return {type:'word',start:i,end:i+2,value:'<<',raw:'<<'};
+  if(ch==='>'&&text[i+1]==='>')return {type:'word',start:i,end:i+2,value:'>>',raw:'>>'};
+  if(inArray&&ch===']')return null;
+  return readPdfWordToken(text,i);
+}
+function pdfObjName(obj){
+  if(!obj)return '';
+  const s=String(obj);
+  return s[0]==='/'?s.slice(1):s;
+}
+function decodePdfNameEscapes(name){
+  return String(name||'').replace(/#([0-9A-Fa-f]{2})/g,(_,hex)=>String.fromCharCode(parseInt(hex,16)));
+}
+function cleanPdfFontDisplayName(name){
+  const decoded=decodePdfNameEscapes(name).replace(/^[A-Z]{6}\+/,'');
+  return decoded||'Không xác định';
+}
+function ptToMm(pt){
+  return Number(pt||0)*25.4/72;
+}
+function formatFontSizeMm(pt){
+  const mm=ptToMm(pt);
+  if(!Number.isFinite(mm)||mm<=0)return '—';
+  return mm.toFixed(2).replace(/\.00$/,'').replace(/(\.\d)0$/,'$1')+' mm';
+}
+function decodeRawStreamBytes(stream){
+  if(!stream)return null;
+  if(typeof stream.getUnencodedContents==='function')return stream.getUnencodedContents();
+  if(window.PDFLib&&PDFLib.decodePDFRawStream)return PDFLib.decodePDFRawStream(stream).decode();
+  return null;
+}
+function decodeUtf16BEHex(hex){
+  let clean=(hex||'').replace(/\s+/g,'');
+  if(clean.toUpperCase().startsWith('FEFF'))clean=clean.slice(4);
+  if(clean.length%4!==0){
+    if(clean.length===2)return String.fromCharCode(parseInt(clean,16));
+    while(clean.length%4)clean='0'+clean;
+  }
+  let out='';
+  for(let i=0;i<clean.length;i+=4)out+=String.fromCharCode(parseInt(clean.slice(i,i+4),16));
+  return out;
+}
+function incrementHexFixed(hex,n){
+  const len=hex.length;
+  try{return (BigInt('0x'+hex)+BigInt(n)).toString(16).toUpperCase().padStart(len,'0').slice(-len);}catch(_){return hex.toUpperCase();}
+}
+function parseToUnicodeCMap(cmapText){
+  const map=new Map(),codeLengths=new Set();
+  const add=(src,dst)=>{
+    src=(src||'').replace(/\s+/g,'').toUpperCase();
+    if(!src||!dst)return;
+    map.set(src,dst);codeLengths.add(Math.max(1,src.length/2));
+  };
+  for(const block of cmapText.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)){
+    for(const m of block[1].matchAll(/<([0-9A-Fa-f\s]+)>\s*<([0-9A-Fa-f\s]+)>/g)) add(m[1],decodeUtf16BEHex(m[2]));
+  }
+  for(const block of cmapText.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)){
+    const re=/<([0-9A-Fa-f\s]+)>\s*<([0-9A-Fa-f\s]+)>\s*(<([0-9A-Fa-f\s]+)>|\[((?:\s*<[0-9A-Fa-f\s]+>\s*)+)\])/g;
+    for(const m of block[1].matchAll(re)){
+      const a=(m[1]||'').replace(/\s+/g,''),b=(m[2]||'').replace(/\s+/g,'');
+      let start,end;try{start=BigInt('0x'+a);end=BigInt('0x'+b);}catch(_){continue;}
+      const count=Number(end-start+1n); if(count<=0||count>65536)continue;
+      if(m[4]){
+        const dst=(m[4]||'').replace(/\s+/g,'');
+        for(let i=0;i<count;i++)add(incrementHexFixed(a,i),decodeUtf16BEHex(incrementHexFixed(dst,i)));
+      }else if(m[5]){
+        const arr=[...m[5].matchAll(/<([0-9A-Fa-f\s]+)>/g)].map(x=>x[1]);
+        for(let i=0;i<Math.min(count,arr.length);i++)add(incrementHexFixed(a,i),decodeUtf16BEHex(arr[i]));
+      }
+    }
+  }
+  for(const block of cmapText.matchAll(/begincodespacerange([\s\S]*?)endcodespacerange/g)){
+    for(const m of block[1].matchAll(/<([0-9A-Fa-f\s]+)>\s*<([0-9A-Fa-f\s]+)>/g))codeLengths.add(Math.max(1,m[1].replace(/\s+/g,'').length/2));
+  }
+  const reverse=new Map();
+  for(const [src,dst] of map){if(dst&&!reverse.has(dst))reverse.set(dst,src);}
+  return {map,reverse,codeLengths:[...codeLengths].sort((a,b)=>b-a)};
+}
+function decodeBytesWithFont(bytes,fontInfo){
+  if(fontInfo&&fontInfo.toUnicode&&fontInfo.toUnicode.map.size){
+    const cmap=fontInfo.toUnicode.map,lengths=fontInfo.toUnicode.codeLengths.length?fontInfo.toUnicode.codeLengths:[2,1];
+    let i=0,out='';
+    while(i<bytes.length){
+      let found=false;
+      for(const len of lengths){
+        if(i+len>bytes.length)continue;
+        const key=bytesToHex(bytes.subarray(i,i+len));
+        if(cmap.has(key)){out+=cmap.get(key);i+=len;found=true;break;}
+      }
+      if(!found){out+='�';i+=lengths[lengths.length-1]||1;}
+    }
+    return out;
+  }
+  let out='';
+  for(const b of bytes)out+=String.fromCharCode(b);
+  return out;
+}
+const cp1252EncodeMap=new Map([
+  ['€',0x80],['‚',0x82],['ƒ',0x83],['„',0x84],['…',0x85],['†',0x86],['‡',0x87],['ˆ',0x88],['‰',0x89],['Š',0x8A],['‹',0x8B],['Œ',0x8C],['Ž',0x8E],['‘',0x91],['’',0x92],['“',0x93],['”',0x94],['•',0x95],['–',0x96],['—',0x97],['˜',0x98],['™',0x99],['š',0x9A],['›',0x9B],['œ',0x9C],['ž',0x9E],['Ÿ',0x9F]
+]);
+function encodeUnicodeWithFont(text,fontInfo){
+  if(fontInfo&&fontInfo.toUnicode&&fontInfo.toUnicode.reverse.size){
+    const entries=[...fontInfo.toUnicode.reverse.entries()].sort((a,b)=>b[0].length-a[0].length);
+    const chunks=[];let i=0;
+    while(i<text.length){
+      let hit=null;
+      for(const [unicode,src] of entries){if(unicode&&text.startsWith(unicode,i)){hit=[unicode,src];break;}}
+      if(!hit)return {ok:false,reason:'Font gốc không có glyph/CMap cho ký tự "'+text.slice(i,i+1)+'".'};
+      chunks.push(hexToBytes(hit[1]));i+=hit[0].length;
+    }
+    return {ok:true,bytes:concatBytes(chunks),encoding:'CID/ToUnicode'};
+  }
+  if(fontInfo&&fontInfo.isCID)return {ok:false,reason:'Font CID không có /ToUnicode đủ để mã hóa ngược text mới.'};
+  const arr=[];
+  for(const ch of text){
+    if(cp1252EncodeMap.has(ch)){arr.push(cp1252EncodeMap.get(ch));continue;}
+    const code=ch.charCodeAt(0);
+    if(code<=255){arr.push(code);continue;}
+    return {ok:false,reason:'Font/encoding hiện tại không thể mã hóa ký tự "'+ch+'".'};
+  }
+  return {ok:true,bytes:new Uint8Array(arr),encoding:'Single-byte'};
+}
+function cloneNativeColor(c){ return c?{space:c.space,values:[...(c.values||[])]}:null; }
+function numbersFromOperands(operands,n){ return operands.filter(x=>x.type==='number').slice(-n).map(x=>x.value); }
+function pdfLibColorFromNative(c){
+  if(!c||!PDFLib)return PDFLib.rgb(0,0,0);
+  const v=c.values||[];
+  if(c.space==='gray'){const g=Math.max(0,Math.min(1,v[0]??0));return PDFLib.rgb(g,g,g);}
+  if(c.space==='cmyk'){
+    const [cc=0,m=0,y=0,k=0]=v;return PDFLib.rgb(1-Math.min(1,cc+k),1-Math.min(1,m+k),1-Math.min(1,y+k));
+  }
+  return PDFLib.rgb(Math.max(0,Math.min(1,v[0]??0)),Math.max(0,Math.min(1,v[1]??0)),Math.max(0,Math.min(1,v[2]??0)));
+}
+function getInheritedPageResources(pdfPage){
+  let node=pdfPage&&pdfPage.node?pdfPage.node:null;
+  for(let depth=0;node&&depth<12;depth++){
+    try{
+      let res=null;
+      if(depth===0&&typeof node.Resources==='function')res=node.Resources();
+      if(!res&&typeof node.lookup==='function')res=node.lookup(PDFLib.PDFName.of('Resources'));
+      if(res)return res;
+      node=typeof node.lookup==='function'?node.lookup(PDFLib.PDFName.of('Parent')):null;
+    }catch(_){break;}
+  }
+  return null;
+}
+async function getNativeFontMaps(pdfPage){
+  const fonts={};
+  try{
+    const resources=getInheritedPageResources(pdfPage);
+    if(!resources||typeof resources.lookup!=='function')return fonts;
+    const fontDict=resources.lookup(PDFLib.PDFName.of('Font'));
+    if(!fontDict||typeof fontDict.entries!=='function')return fonts;
+    for(const [nameObj,fontRef] of fontDict.entries()){
+      const name=pdfObjName(nameObj); let fontObj=null;
+      try{fontObj=pdfPage.doc.context.lookup(fontRef);}catch(_){fontObj=fontRef;}
+      if(!fontObj)continue;
+      let subtype='',encodingName='',toUnicode=null,baseFontName='';
+      try{subtype=pdfObjName(fontObj.get(PDFLib.PDFName.of('Subtype')));}catch(_){}
+      try{encodingName=pdfObjName(fontObj.get(PDFLib.PDFName.of('Encoding')));}catch(_){}
+      try{baseFontName=pdfObjName(fontObj.get(PDFLib.PDFName.of('BaseFont')));}catch(_){}
+      if(!baseFontName){
+        try{
+          const descendants=typeof fontObj.lookup==='function'?fontObj.lookup(PDFLib.PDFName.of('DescendantFonts')):null;
+          if(descendants&&typeof descendants.size==='function'&&descendants.size()>0){
+            const descendant=typeof descendants.lookup==='function'?descendants.lookup(0):null;
+            if(descendant&&typeof descendant.get==='function')baseFontName=pdfObjName(descendant.get(PDFLib.PDFName.of('BaseFont')));
+          }
+        }catch(_){}
+      }
+      try{
+        const tu=typeof fontObj.lookup==='function'?fontObj.lookup(PDFLib.PDFName.of('ToUnicode')):null;
+        const bytes=decodeRawStreamBytes(tu);
+        if(bytes)toUnicode=parseToUnicodeCMap(bytesToPdfText(bytes));
+      }catch(err){console.warn('Không đọc được ToUnicode của /'+name,err);}
+      fonts[name]={
+        name,subtype,encodingName,baseFontName,
+        displayName:cleanPdfFontDisplayName(baseFontName||name),
+        isCID:subtype==='Type0'||/^Identity-/i.test(encodingName),
+        toUnicode
+      };
+    }
+  }catch(err){console.warn('Không đọc được font resources',err);}
+  return fonts;
+}
+
+function pdfNumberValue(obj){
+  if(obj==null)return NaN;
+  if(typeof obj.asNumber==='function')return obj.asNumber();
+  if(typeof obj.numberValue==='number')return obj.numberValue;
+  const n=Number(String(obj));return Number.isFinite(n)?n:NaN;
+}
+function pdfArrayNumbers(arr){
+  const out=[];
+  if(!arr)return out;
+  try{
+    const n=typeof arr.size==='function'?arr.size():0;
+    for(let i=0;i<n;i++){
+      let v=null;try{v=typeof arr.lookup==='function'?arr.lookup(i):arr.get(i);}catch(_){try{v=arr.get(i);}catch(__){}}
+      const num=pdfNumberValue(v);if(Number.isFinite(num))out.push(num);
+    }
+  }catch(_){}
+  return out;
+}
+async function getNativeXObjectMaps(pdfPage){
+  const map={};
+  try{
+    const resources=getInheritedPageResources(pdfPage);
+    if(!resources||typeof resources.lookup!=='function')return map;
+    const xdict=resources.lookup(PDFLib.PDFName.of('XObject'));
+    if(!xdict||typeof xdict.entries!=='function')return map;
+    for(const [nameObj,refObj] of xdict.entries()){
+      const name=pdfObjName(nameObj);let obj=null;
+      try{obj=pdfPage.doc.context.lookup(refObj);}catch(_){obj=refObj;}
+      if(!obj)continue;
+      let subtype='';try{subtype=pdfObjName(obj.get(PDFLib.PDFName.of('Subtype')));}catch(_){}
+      let bbox=[0,0,1,1],matrix=[1,0,0,1,0,0];
+      if(subtype==='Form'){
+        try{const b=pdfArrayNumbers(obj.get(PDFLib.PDFName.of('BBox')));if(b.length>=4)bbox=b.slice(0,4);}catch(_){}
+        try{const m=pdfArrayNumbers(obj.get(PDFLib.PDFName.of('Matrix')));if(m.length>=6)matrix=m.slice(0,6);}catch(_){}
+      }
+      map[name]={name,subtype,bbox,matrix};
+    }
+  }catch(err){console.warn('Không đọc được XObject resources',err);}
+  return map;
+}
+function nativeMatrixMultiply(m1,m2){
+  const [a,b,c,d,e,f]=m1,[g,h,i,j,k,l]=m2;
+  return [a*g+c*h,b*g+d*h,a*i+c*j,b*i+d*j,a*k+c*l+e,b*k+d*l+f];
+}
+function nativeTransformPoint(m,x,y){return [m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5]];}
+function nativeBBoxFromPoints(points){
+  if(!points||!points.length)return null;
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+  return {x0:Math.min(...xs),y0:Math.min(...ys),x1:Math.max(...xs),y1:Math.max(...ys)};
+}
+function nativeBBoxArea(b){return b?Math.max(0,b.x1-b.x0)*Math.max(0,b.y1-b.y0):0;}
+function nativePageDeltaToLocal(ctm,dx,dy){
+  const [a,b,c,d]=ctm||[1,0,0,1,0,0],det=a*d-b*c;
+  if(Math.abs(det)<1e-9)return [dx,dy];
+  return [(d*dx-c*dy)/det,(-b*dx+a*dy)/det];
+}
+function scanPdfGraphicObjects(content,xobjects,pageSize={width:0,height:0}){
+  const graphics=[];let i=0,operands=[],ctm=[1,0,0,1,0,0],stack=[];
+  let path=null;
+  const paintOps=new Set(['S','s','f','F','f*','B','B*','b','b*']);
+  const pathOps=new Set(['m','l','c','v','y','re','h']);
+  const startPath=(start)=>{if(!path)path={start,points:[],segments:0,ctm:[...ctm],hasStroke:false,hasFill:false};};
+  const addPoint=(x,y)=>{if(path)path.points.push(nativeTransformPoint(ctm,x,y));};
+  while(i<content.length){
+    const t=readPdfToken(content,i,false);if(!t)break;i=t.end;
+    if(t.type!=='word'){operands.push(t);continue;}
+    const op=t.value;
+    if(op==='q'){stack.push([...ctm]);operands=[];continue;}
+    if(op==='Q'){ctm=stack.length?stack.pop():[1,0,0,1,0,0];operands=[];continue;}
+    if(op==='cm'){
+      const n=numbersFromOperands(operands,6);if(n.length===6)ctm=nativeMatrixMultiply(ctm,n);
+      operands=[];continue;
+    }
+    if(op==='Do'){
+      const nameTok=[...operands].reverse().find(x=>x.type==='name');
+      if(nameTok){
+        const info=xobjects[nameTok.value]||{name:nameTok.value,subtype:'Unknown',bbox:[0,0,1,1],matrix:[1,0,0,1,0,0]};
+        const localMatrix=info.subtype==='Form'?nativeMatrixMultiply(ctm,info.matrix||[1,0,0,1,0,0]):ctm;
+        const b=info.subtype==='Form'?(info.bbox||[0,0,1,1]):[0,0,1,1];
+        const pts=[nativeTransformPoint(localMatrix,b[0],b[1]),nativeTransformPoint(localMatrix,b[2],b[1]),nativeTransformPoint(localMatrix,b[2],b[3]),nativeTransformPoint(localMatrix,b[0],b[3])];
+        const bbox=nativeBBoxFromPoints(pts);
+        if(bbox){graphics.push({graphicIndex:graphics.length,type:info.subtype==='Image'?'image':(info.subtype==='Form'?'group':'xobject'),label:info.subtype==='Image'?'Hình ảnh':(info.subtype==='Form'?'Nhóm / vector':'Object'),resourceName:nameTok.value,operator:'Do',start:nameTok.start,end:t.end,ctm:[...ctm],bbox});}
+      }
+      operands=[];continue;
+    }
+    if(pathOps.has(op)){
+      const start=operands.length?operands[0].start:t.start;startPath(start);path.segments++;
+      const n=operands.filter(x=>x.type==='number').map(x=>x.value);
+      if(op==='m'||op==='l'){if(n.length>=2)addPoint(n[n.length-2],n[n.length-1]);}
+      else if(op==='re'&&n.length>=4){const [x,y,w,h]=n.slice(-4);addPoint(x,y);addPoint(x+w,y);addPoint(x+w,y+h);addPoint(x,y+h);}
+      else if(op==='c'&&n.length>=6){for(let k=n.length-6;k<n.length;k+=2)addPoint(n[k],n[k+1]);}
+      else if((op==='v'||op==='y')&&n.length>=4){for(let k=n.length-4;k<n.length;k+=2)addPoint(n[k],n[k+1]);}
+      operands=[];continue;
+    }
+    if(paintOps.has(op)&&path){
+      const bbox=nativeBBoxFromPoints(path.points);
+      if(bbox){
+        const w=bbox.x1-bbox.x0,h=bbox.y1-bbox.y0;
+        const lineLike=Math.min(Math.abs(w),Math.abs(h))<=4 || (path.segments<=2&&(op==='S'||op==='s'));
+        const area=nativeBBoxArea(bbox),pageArea=Math.max(1,(pageSize.width||1)*(pageSize.height||1));
+        graphics.push({graphicIndex:graphics.length,type:lineLike?'line':'vector',label:lineLike?'Đường / gạch':'Hình vector',operator:op,start:path.start,end:t.end,ctm:path.ctm,bbox,background:area/pageArea>.72});
+      }
+      path=null;operands=[];continue;
+    }
+    if(op==='n'){path=null;operands=[];continue;}
+    operands=[];
+  }
+  return graphics;
+}
+async function decodePdfPageContent(pdfPage){
+  if(!nativeEngineAvailable())throw new Error('pdf-lib không expose decodePDFRawStream');
+  const contents=pdfPage.node.Contents();
+  if(!contents)return '';
+  const streams=[];
+  if(typeof contents.size==='function'&&typeof contents.lookup==='function')for(let i=0;i<contents.size();i++)streams.push(contents.lookup(i));
+  else streams.push(contents);
+  const decoded=[];
+  for(const stream of streams){
+    if(!stream)continue;
+    const bytes=decodeRawStreamBytes(stream);
+    if(bytes)decoded.push(bytesToPdfText(bytes));
+  }
+  return decoded.join('\n');
+}
+function scanPdfTextShows(content,fontMaps){
+  const shows=[];let i=0,operands=[],currentFontName='',currentFontSize=0;
+  let currentFill={space:'gray',values:[0]},graphicsStack=[];
+  while(i<content.length){
+    const t=readPdfToken(content,i,false);if(!t)break;i=t.end;
+    if(t.type!=='word'){operands.push(t);continue;}
+    const op=t.value;
+    if(op==='q')graphicsStack.push({fill:cloneNativeColor(currentFill)});
+    if(op==='Q'){const st=graphicsStack.pop();if(st)currentFill=st.fill;}
+    if(op==='rg'){const n=numbersFromOperands(operands,3);if(n.length===3)currentFill={space:'rgb',values:n};}
+    if(op==='g'){const n=numbersFromOperands(operands,1);if(n.length===1)currentFill={space:'gray',values:n};}
+    if(op==='k'){const n=numbersFromOperands(operands,4);if(n.length===4)currentFill={space:'cmyk',values:n};}
+    if(op==='Tf'){
+      const name=[...operands].reverse().find(x=>x.type==='name');
+      const size=[...operands].reverse().find(x=>x.type==='number');
+      if(name)currentFontName=name.value;if(size)currentFontSize=size.value;
+    }
+    if(op==='Tj'||op==='TJ'||op==="'"||op==='"'){
+      let operand=null;
+      if(op==='TJ')operand=[...operands].reverse().find(x=>x.type==='array');
+      else operand=[...operands].reverse().find(x=>x.type==='string'||x.type==='hex');
+      if(operand){
+        const parts=operand.type==='array'?operand.items.filter(x=>x.type==='string'||x.type==='hex'):[operand];
+        const fontInfo=fontMaps[currentFontName]||null;
+        const decodedText=parts.map(x=>decodeBytesWithFont(x.bytes,fontInfo)).join('');
+        const rawBytes=concatBytes(parts.map(x=>x.bytes));
+        let encoding='Literal';
+        if(fontInfo&&fontInfo.toUnicode&&fontInfo.toUnicode.map.size)encoding=fontInfo.isCID?'CID + ToUnicode':'ToUnicode';
+        else if(parts.some(x=>x.type==='hex'))encoding=fontInfo&&fontInfo.isCID?'CID/HEX (no map)':'HEX';
+        if(op==='TJ')encoding+=' / TJ';
+        shows.push({showIndex:shows.length,operator:op,operatorStart:t.start,operatorEnd:t.end,operandStart:operand.start,operandEnd:operand.end,operandType:operand.type,parts,fontName:currentFontName,fontDisplayName:fontInfo?.displayName||cleanPdfFontDisplayName(currentFontName),fontInfo,fontSize:currentFontSize,fillColor:cloneNativeColor(currentFill),decodedText,rawBytes,encoding});
+      }
+    }
+    operands=[];
+  }
+  return shows;
+}
+function normalizeNativeText(s){return (s||'').normalize('NFC').replace(/[\u0000\uFFFD]/g,'').replace(/\s+/g,' ').trim();}
+function compactNativeText(s){return normalizeNativeText(s).replace(/\s+/g,'');}
+async function getDecodedPageContent(pageEntry){
+  const key=pageEntry.sourceKey+'|'+pageEntry.origPageIndex;
+  if(nativePageContentCache.has(key))return nativePageContentCache.get(key);
+  const src=sources[pageEntry.sourceKey],doc=await PDFDocument.load(src.bytes.slice(0)),page=doc.getPage(pageEntry.origPageIndex);
+  const content=await decodePdfPageContent(page),fonts=await getNativeFontMaps(page),shows=scanPdfTextShows(content,fonts);
+  const xobjects=await getNativeXObjectMaps(page),pageSize=page.getSize(),graphics=scanPdfGraphicObjects(content,xobjects,pageSize);
+  const result={content,fonts,shows,xobjects,graphics,pageSize};nativePageContentCache.set(key,result);return result;
+}
+async function analyzeNativeTextObject(pageEntry,text){
+  if(!text)return {supported:false,reason:'Text rỗng',matches:0};
+  try{
+    const parsed=await getDecodedPageContent(pageEntry),target=normalizeNativeText(text);
+    let matches=parsed.shows.filter(s=>normalizeNativeText(s.decodedText)===target);
+    let loose=false;
+    if(matches.length===0&&target){const compact=compactNativeText(text);matches=parsed.shows.filter(s=>compactNativeText(s.decodedText)===compact);loose=matches.length>0;}
+    if(matches.length===1){
+      const show=matches[0];
+      if(show.decodedText.includes('�'))return {supported:false,reason:'CMap chưa giải mã đủ glyph của object này.',matches:1,show};
+      const fontLabel=show.fontDisplayName||show.fontInfo?.displayName||cleanPdfFontDisplayName(show.fontName);
+      const mapLabel=show.encoding||'unknown';
+      return {supported:true,reason:'Ánh xạ duy nhất tới '+show.operator+' · '+mapLabel+(loose?' · khớp bỏ khoảng trắng layout':''),matches:1,show,showIndex:show.showIndex,fontName:show.fontName,fontLabel,encoding:mapLabel};
+    }
+    if(matches.length===0)return {supported:false,reason:'Không tìm thấy text operator tương ứng kể cả sau khi giải mã HEX/ToUnicode. Có thể text nằm trong Form XObject, Type3 hoặc PDF dùng cấu trúc đặc biệt.',matches:0};
+    return {supported:false,reason:'Có '+matches.length+' object cho cùng nội dung nên chưa thể xác định duy nhất.',matches:matches.length};
+  }catch(err){return {supported:false,reason:'Không giải mã được content stream/font map: '+err.message,matches:0};}
+}
+function nativeShowMatchesIdentity(show,edit){
+  if(!show||!edit)return false;
+  if(Number.isInteger(edit.operatorStart)&&show.operatorStart!==edit.operatorStart)return false;
+  if(Number.isInteger(edit.operandStart)&&show.operandStart!==edit.operandStart)return false;
+  if(edit.operator&&show.operator!==edit.operator)return false;
+  if(edit.fontName&&show.fontName!==edit.fontName)return false;
+  return true;
+}
+function resolveShowForEdit(parsed,edit){
+  let show=Number.isInteger(edit.showIndex)?parsed.shows[edit.showIndex]:null;
+  if(show&&nativeShowMatchesIdentity(show,edit))return show;
+  const identityMatches=parsed.shows.filter(s=>nativeShowMatchesIdentity(s,edit));
+  if(identityMatches.length===1)return identityMatches[0];
+  const matches=parsed.shows.filter(s=>normalizeNativeText(s.decodedText)===normalizeNativeText(edit.originalText));
+  if(matches.length===1)return matches[0];
+  throw new Error('Không còn ánh xạ duy nhất cho object gốc "'+edit.originalText+'"');
+}
+async function validateAndSetReplacementFont(bytes,name,sourceLabel){
+  if(!nativeFontkitAvailable())throw new Error('Fontkit chưa tải được. Kiểm tra Internet rồi mở lại trang.');
+  const copy=bytes instanceof Uint8Array?new Uint8Array(bytes):new Uint8Array(bytes);
+  // Embed a full static font for stable Vietnamese Unicode mapping.
+  const testText='ỨNG DỤNG TRÍ TUỆ NHÂN TẠO 123'.normalize('NFC');
+  const doc=await PDFDocument.create();doc.registerFontkit(window.fontkit);
+  const f=await doc.embedFont(copy,{subset:false});f.widthOfTextAtSize(testText,12);
+  const p=doc.addPage([420,120]);p.drawText(testText,{x:18,y:48,size:18,font:f});
+  const probe=await doc.save({useObjectStreams:false});
+  // Round-trip through PDF.js as a smoke test, because a font can be accepted by
+  // fontkit yet still produce a bad embedded mapping in the browser PDF renderer.
+  const probeDoc=await pdfjsLib.getDocument({data:probe.slice(0)}).promise;
+  const probePage=await probeDoc.getPage(1);const tc=await probePage.getTextContent();
+  const extracted=normalizeNativeText(tc.items.map(x=>x.str||'').join(' '));
+  if(!extracted.includes(normalizeNativeText(testText)))throw new Error('Font nhúng không vượt qua kiểm tra Unicode/PDF.js. Hãy chọn một TTF/OTF tĩnh khác.');
+  nativeReplacementFontBytes=copy;nativeReplacementFontName=name||'Unicode font';nativeReplacementFontSource=sourceLabel||'local';
+  updateReplacementFontUI();
+}
+function updateReplacementFontUI(){
+  if(!objectReplacementFontBadge)return;
+  if(nativeReplacementFontBytes){
+    objectReplacementFontBadge.textContent='✓ '+nativeReplacementFontName;
+    objectReplacementFontBadge.style.background='#F1FBF3';
+    objectReplacementFontBadge.style.color='#246B34';
+  }else{
+    objectReplacementFontBadge.textContent='Đang nạp…';
+    objectReplacementFontBadge.style.background='#FFF8E8';
+    objectReplacementFontBadge.style.color='#8A5A00';
+  }
+}
+async function getEmbeddedReplacementFont(doc){
+  if(!nativeReplacementFontBytes)throw new Error('Chưa nạp font Unicode thay thế.');
+  if(!nativeFontkitAvailable())throw new Error('Fontkit chưa sẵn sàng.');
+  let hit=nativeReplacementFontCache.get(doc);if(hit)return hit;
+  doc.registerFontkit(window.fontkit);
+  const font=await doc.embedFont(new Uint8Array(nativeReplacementFontBytes),{subset:false});
+  nativeReplacementFontCache.set(doc,font);return font;
+}
+async function replacementFontSupports(text){
+  if(!nativeReplacementFontBytes)return {ok:false,reason:'Chưa nạp font Unicode thay thế.'};
+  try{
+    const doc=await PDFDocument.create();doc.registerFontkit(window.fontkit);
+    const font=await doc.embedFont(new Uint8Array(nativeReplacementFontBytes),{subset:false});
+    const normalized=(text||' ').normalize('NFC');font.widthOfTextAtSize(normalized,12);return {ok:true,font};
+  }catch(err){return {ok:false,reason:'Font thay thế không hỗ trợ nội dung này: '+err.message};}
+}
+function emptyOperandForShow(show){ return show.operator==='TJ'?'[]':encodePdfHexBytes(new Uint8Array()); }
+function itemNativeGeometry(item){
+  const tr=Array.isArray(item?.transform)?item.transform:[1,0,0,1,0,0];
+  const renderSize=Math.max(1,Math.hypot(tr[2]||0,tr[3]||0)||Math.abs(tr[0]||0)||12);
+  const visualHeight=Math.max(1,Number(item?.height)||renderSize);
+  const width=Number(item?.width||0);
+  return {transform:[...tr],x:Number(tr[4]||0),y:Number(tr[5]||0),fontSize:renderSize,renderSize,visualHeight,width,originalWidth:width,height:visualHeight,angleRad:Math.atan2(tr[1]||0,tr[0]||1)};
+}
+async function drawReplacementText(pdfPage,edit,show){
+  if(!edit.newText)return;
+  const font=await getEmbeddedReplacementFont(pdfPage.doc),geo=edit.geometry||{};
+  const drawText=String(edit.newText).normalize('NFC');
+  const originalRenderSize=Math.max(1,Number(geo.renderSize||geo.fontSize)||Math.abs(show.fontSize)||12);
+  let size=originalRenderSize;
+  // Giữ cỡ chữ; chiều rộng object tự giãn/thu theo nội dung mới.
+  if(edit.originalText&&geo.originalWidth>0){
+    try{
+      const unitWidth=font.widthOfTextAtSize(String(edit.originalText).normalize('NFC'),1);
+      if(unitWidth>0){
+        const widthMatched=geo.originalWidth/unitWidth;
+        if(Number.isFinite(widthMatched)&&widthMatched>size)size=widthMatched;
+      }
+    }catch(_){ /* giữ originalRenderSize */ }
+  }
+  const opts={x:Number(geo.x)||0,y:Number(geo.y)||0,size,font,color:pdfLibColorFromNative(edit.fillColor||show.fillColor)};
+  const deg=(Number(geo.angleRad)||0)*180/Math.PI;if(Math.abs(deg)>.001)opts.rotate=PDFLib.degrees(deg);
+  pdfPage.drawText(drawText,opts);
+  edit.newText=drawText;
+  edit.appliedFontSize=size;
+  edit.appliedWidth=font.widthOfTextAtSize(drawText,size);
+  try{edit.appliedVisualHeight=typeof font.heightAtSize==='function'?font.heightAtSize(size,{descender:true}):(geo.visualHeight||geo.height||size);}catch(_){edit.appliedVisualHeight=geo.visualHeight||geo.height||size;}
+  // Khung object trở thành kích thước hiện tại, không bị khóa ở width gốc.
+  edit.geometry=edit.geometry||{};
+  if(!Number.isFinite(edit.geometry.originalWidth))edit.geometry.originalWidth=Number(geo.originalWidth||geo.width||0);
+  edit.geometry.width=edit.appliedWidth;
+  edit.geometry.height=edit.appliedVisualHeight;
+  edit.geometry.visualHeight=edit.appliedVisualHeight;
+  edit.geometry.renderSize=size;
+  edit.geometry.fontSize=size;
+}
+function graphicMatchesIdentity(obj,edit){
+  if(!obj||!edit)return false;
+  if(edit.type&&obj.type!==edit.type)return false;
+  if(edit.resourceName&&obj.resourceName!==edit.resourceName)return false;
+  if(edit.operator&&obj.operator!==edit.operator)return false;
+  if(Number.isInteger(edit.start)&&obj.start!==edit.start)return false;
+  return true;
+}
+function resolveGraphicForEdit(graphics,edit){
+  let obj=Number.isInteger(edit.graphicIndex)?graphics[edit.graphicIndex]:null;
+  if(obj&&graphicMatchesIdentity(obj,edit))return obj;
+  const exact=graphics.filter(g=>graphicMatchesIdentity(g,edit));
+  if(exact.length===1)return exact[0];
+  const loose=graphics.filter(g=>g.type===edit.type&&(!edit.resourceName||g.resourceName===edit.resourceName));
+  if(loose.length===1)return loose[0];
+  throw new Error('Không còn ánh xạ duy nhất cho '+(edit.label||'graphic object'));
+}
+function graphicReplacementText(content,obj,edit){
+  if(edit.kind==='delete')return '% BPdf deleted object';
+  if(edit.kind==='move'){
+    const [tx,ty]=nativePageDeltaToLocal(obj.ctm,Number(edit.dx)||0,Number(edit.dy)||0);
+    const original=content.slice(obj.start,obj.end);
+    return 'q\n1 0 0 1 '+Number(tx.toFixed(6))+' '+Number(ty.toFixed(6))+' cm\n'+original+'\nQ';
+  }
+  return content.slice(obj.start,obj.end);
+}
+async function applyNativeEditsToPdfPage(pdfPage,edits,graphicEdits=[]){
+  edits=edits||[];graphicEdits=graphicEdits||[];
+  if(!edits.length&&!graphicEdits.length)return;
+  let content=await decodePdfPageContent(pdfPage);
+  const fonts=await getNativeFontMaps(pdfPage),shows=scanPdfTextShows(content,fonts);
+  const xobjects=await getNativeXObjectMaps(pdfPage),graphics=scanPdfGraphicObjects(content,xobjects,pdfPage.getSize());
+  const parsed={content,fonts,shows},repls=[],used=new Set(),replacementDraws=[];
+  for(const edit of edits){
+    const show=resolveShowForEdit(parsed,edit);
+    if(used.has('t'+show.showIndex))throw new Error('Hai edit đang trỏ vào cùng một text operator.');
+    used.add('t'+show.showIndex);
+    let replacement;
+    if(edit.kind==='delete')replacement=emptyOperandForShow(show);
+    else if(edit.kind==='replace'){
+      const encoded=encodeUnicodeWithFont(edit.newText,show.fontInfo);
+      const mustReplace=edit.mode==='replacement-font'||!encoded.ok;
+      if(!mustReplace){
+        const atom=encodePdfHexBytes(encoded.bytes);replacement=show.operator==='TJ'?'['+atom+']':atom;
+      }else{
+        if(!nativeReplacementFontBytes)throw new Error('Edit "'+edit.originalText+'" cần font Unicode thay thế nhưng font chưa được nạp.');
+        replacement=emptyOperandForShow(show);replacementDraws.push({edit,show});
+      }
+    }else continue;
+    repls.push({start:show.operandStart,end:show.operandEnd,text:replacement});
+  }
+  for(const edit of graphicEdits){
+    const obj=resolveGraphicForEdit(graphics,edit);
+    if(used.has('g'+obj.graphicIndex))throw new Error('Hai edit đang trỏ vào cùng một graphic object.');
+    used.add('g'+obj.graphicIndex);
+    repls.push({start:obj.start,end:obj.end,text:graphicReplacementText(content,obj,edit)});
+  }
+  repls.sort((a,b)=>b.start-a.start);
+  let lastStart=Infinity;
+  for(const r of repls){
+    if(r.end>lastStart)throw new Error('Hai vùng edit bị chồng lấn; chưa thể xuất an toàn.');
+    content=content.slice(0,r.start)+r.text+content.slice(r.end);lastStart=r.start;
+  }
+  const ctx=pdfPage.doc.context,stream=ctx.flateStream(pdfTextToBytes(content)),ref=ctx.register(stream);
+  pdfPage.node.set(PDFLib.PDFName.of('Contents'),ref);
+  for(const job of replacementDraws)await drawReplacementText(pdfPage,job.edit,job.show);
+}
+function getPageNativeEdit(pageEntry,itemIndex){return (pageEntry.nativeEdits||[]).find(e=>e.textItemIndex===itemIndex)||null;}
+function upsertPageNativeEdit(pageEntry,edit){
+  pageEntry.nativeEdits=pageEntry.nativeEdits||[];
+  const i=pageEntry.nativeEdits.findIndex(e=>e.textItemIndex===edit.textItemIndex);
+  if(i>=0)pageEntry.nativeEdits[i]=edit;else pageEntry.nativeEdits.push(edit);
+}
+function removePageNativeEdit(pageEntry,itemIndex){if(pageEntry.nativeEdits)pageEntry.nativeEdits=pageEntry.nativeEdits.filter(e=>e.textItemIndex!==itemIndex);}
+function getPageGraphicEdit(pageEntry,graphicIndex){return (pageEntry.graphicEdits||[]).find(e=>e.graphicIndex===graphicIndex)||null;}
+function upsertPageGraphicEdit(pageEntry,edit){
+  pageEntry.graphicEdits=pageEntry.graphicEdits||[];
+  const i=pageEntry.graphicEdits.findIndex(e=>e.graphicIndex===edit.graphicIndex);
+  if(i>=0)pageEntry.graphicEdits[i]=edit;else pageEntry.graphicEdits.push(edit);
+}
+function removePageGraphicEdit(pageEntry,graphicIndex){if(pageEntry.graphicEdits)pageEntry.graphicEdits=pageEntry.graphicEdits.filter(e=>e.graphicIndex!==graphicIndex);}
+function setObjectInspectorMode(mode){
+  const isText=mode==='text',isGraphic=mode==='graphic';
+  if(objectFontBox)objectFontBox.style.display=isText?'block':'none';
+  if(objectTextField)objectTextField.style.display=isText?'block':'none';
+  if(objectTextMeta)objectTextMeta.style.display=isText?'grid':'none';
+  if(objectGraphicPanel)objectGraphicPanel.style.display=isGraphic?'block':'none';
+  if(objectApplyText)objectApplyText.style.display=isText?'block':'none';
+  if(objectInspectorTitle)objectInspectorTitle.textContent=isText?'Chỉnh sửa chữ':'Chỉnh sửa object';
+  if(objectInspectorSub)objectInspectorSub.textContent=isText?'Sửa nội dung hoặc xóa chữ.':(isGraphic?'Kéo để di chuyển hoặc xóa object.':'Chọn một object trên trang.');
+}
+function resetObjectInspector(){
+  objectSelected=null;
+  setObjectInspectorMode(null);
+  objectTextValue.value='';
+  objectTextValue.disabled=true;
+  objectFontMeta.textContent='—';
+  objectFontSizeMeta.textContent='—';
+  if(objectGraphicType)objectGraphicType.textContent='—';
+  if(objectGraphicPosition)objectGraphicPosition.textContent='—';
+  objectCapability.className='object-status warn';
+  objectCapability.textContent='Chưa chọn object.';
+  objectApplyText.disabled=true;
+  objectDeleteText.disabled=true;
+  objectUndoEdit.disabled=true;
+  objectUndoEdit.textContent='↶ Khôi phục object';
+  objectTextLayer.querySelectorAll('.object-hit').forEach(el=>el.classList.remove('selected'));
+}
+
+function renderObjectPageStrip(){
+  objectPageStrip.innerHTML='';outputPages.forEach((p,idx)=>{
+    const b=document.createElement('button');b.className='object-page-tab'+(idx===objectEditorIndex?' active':'');b.textContent=(idx+1)+(((p.nativeEdits||[]).length||(p.graphicEdits||[]).length)?' •':'');
+    b.addEventListener('click',()=>{objectEditorIndex=idx;renderObjectEditorPage();});objectPageStrip.appendChild(b);
+  });
+}
+let nativeDefaultFontLoadPromise=null;
+async function ensureDefaultNotoFont(){
+  if(nativeReplacementFontBytes)return true;
+  if(nativeDefaultFontLoadPromise)return nativeDefaultFontLoadPromise;
+  nativeDefaultFontLoadPromise=(async()=>{
+    updateReplacementFontUI();
+    try{
+      const r=await fetch(NATIVE_NOTO_URL,{mode:'cors'});
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      const bytes=new Uint8Array(await r.arrayBuffer());
+      await validateAndSetReplacementFont(bytes,'Noto Sans','mặc định');
+      return true;
+    }catch(err){
+      console.error('Không tự nạp được Noto Sans:',err);
+      if(objectReplacementFontBadge){
+        objectReplacementFontBadge.textContent='⚠ Chọn font';
+        objectReplacementFontBadge.style.background='#FFF0EC';
+        objectReplacementFontBadge.style.color='#A83A1C';
+      }
+      return false;
+    }finally{nativeDefaultFontLoadPromise=null;}
+  })();
+  return nativeDefaultFontLoadPromise;
+}
+
+async function openObjectEditor(startIndex=0){
+  if(!outputPages.length){showStatus('Chưa có trang nào để edit object');return;}
+  objectEditorIndex=Math.max(0,Math.min(startIndex,outputPages.length-1));objectEditorModalBackdrop.style.display='flex';
+  nativeEngineBadge.textContent=nativeEngineAvailable()?'✓ Object editor':'⚠ Thiếu engine';
+  nativeEngineBadge.style.background=nativeEngineAvailable()?'#F1FBF3':'#FFF0EC';
+  updateReplacementFontUI();renderObjectPageStrip();
+  const fontPromise=ensureDefaultNotoFont();
+  await renderObjectEditorPage();
+  await fontPromise;
+  if(objectSelected?.kind==='text'&&objectSelected?.analysis?.supported)await updateSelectedEditCapability();
+}
+function closeObjectEditor(){objectEditorModalBackdrop.style.display='none';objectSelected=null;objectCurrentViewport=null;}
+async function renderObjectHitLayer(page,viewport,entry,textContent,previewMode=false){
+  objectTextLayer.innerHTML='';
+  const cacheKey=entry.id;
+  const originalItems=objectOriginalTextItemsCache.get(cacheKey)||[];
+  const matchedEdits=new Set();
+
+  function viewportRectFromPdfBBox(bbox,moveDx=0,moveDy=0){
+    const pts=[[bbox.x0+moveDx,bbox.y0+moveDy],[bbox.x1+moveDx,bbox.y0+moveDy],[bbox.x1+moveDx,bbox.y1+moveDy],[bbox.x0+moveDx,bbox.y1+moveDy]].map(p=>viewport.convertToViewportPoint(p[0],p[1]));
+    const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+    let left=Math.min(...xs),top=Math.min(...ys),right=Math.max(...xs),bottom=Math.max(...ys);
+    const minHit=10;
+    if(right-left<minHit){const mid=(left+right)/2;left=mid-minHit/2;right=mid+minHit/2;}
+    if(bottom-top<minHit){const mid=(top+bottom)/2;top=mid-minHit/2;bottom=mid+minHit/2;}
+    return {left,top,width:right-left,height:bottom-top};
+  }
+  function attachGraphicHit(obj){
+    const existing=getPageGraphicEdit(entry,obj.graphicIndex);
+    if(existing?.kind==='delete')return;
+    const dx=Number(existing?.dx)||0,dy=Number(existing?.dy)||0,rect=viewportRectFromPdfBBox(obj.bbox,dx,dy);
+    const hit=document.createElement('div');
+    hit.className='object-hit graphic-hit '+(obj.type==='line'?'line-object ':'')+(obj.background?'background-object ':'');
+    hit.dataset.graphicIndex=String(obj.graphicIndex);
+    hit.style.left=rect.left+'px';hit.style.top=rect.top+'px';hit.style.width=rect.width+'px';hit.style.height=rect.height+'px';
+    hit.title=obj.label+' — kéo để di chuyển';
+    hit.addEventListener('click',e=>{e.stopPropagation();objectTextLayer.querySelectorAll('.object-hit').forEach(el=>el.classList.remove('selected'));hit.classList.add('selected');selectGraphicObject(entry,obj,hit);});
+    let sx=0,sy=0,moved=false;
+    hit.addEventListener('pointerdown',e=>{
+      if(e.button!==0)return;e.preventDefault();e.stopPropagation();
+      objectTextLayer.querySelectorAll('.object-hit').forEach(el=>el.classList.remove('selected'));hit.classList.add('selected');
+      selectGraphicObject(entry,obj,hit);sx=e.clientX;sy=e.clientY;moved=false;hit.setPointerCapture?.(e.pointerId);
+    });
+    hit.addEventListener('pointermove',e=>{
+      if(!hit.hasPointerCapture?.(e.pointerId))return;
+      const dxpx=e.clientX-sx,dypx=e.clientY-sy;if(Math.hypot(dxpx,dypx)>2)moved=true;
+      if(moved)hit.style.translate=dxpx+'px '+dypx+'px';
+    });
+    hit.addEventListener('pointerup',async e=>{
+      if(!hit.hasPointerCapture?.(e.pointerId))return;
+      try{hit.releasePointerCapture?.(e.pointerId);}catch(_){}
+      const dxpx=e.clientX-sx,dypx=e.clientY-sy;hit.style.translate='';
+      if(!moved||!objectCurrentViewport)return;
+      const p0=objectCurrentViewport.convertToPdfPoint(0,0),p1=objectCurrentViewport.convertToPdfPoint(dxpx,dypx);
+      const ddx=p1[0]-p0[0],ddy=p1[1]-p0[1],prior=getPageGraphicEdit(entry,obj.graphicIndex);
+      const edit={kind:'move',graphicIndex:obj.graphicIndex,type:obj.type,label:obj.label,resourceName:obj.resourceName||null,operator:obj.operator,start:obj.start,end:obj.end,ctm:[...(obj.ctm||[1,0,0,1,0,0])],bbox:{...obj.bbox},dx:(Number(prior?.dx)||0)+ddx,dy:(Number(prior?.dy)||0)+ddy};
+      upsertPageGraphicEdit(entry,edit);objectPendingReselectGraphicIndex=obj.graphicIndex;pushHistory();renderObjectPageStrip();objectCapability.className='object-status ok';objectCapability.textContent='✓ Đã di chuyển';await refreshObjectNativePreview();
+    });
+    objectTextLayer.appendChild(hit);
+  }
+
+  try{
+    const parsed=await getDecodedPageContent(entry);
+    for(const obj of (parsed.graphics||[]))attachGraphicHit(obj);
+  }catch(err){console.warn('Không dựng được graphic hit layer',err);}
+
+  function isGhostDuplicateOfReplacement(item){
+    if(!previewMode||!item||!Array.isArray(entry.nativeEdits))return false;
+    const g=itemNativeGeometry(item);
+    const normalized=normalizeNativeText(item.str);
+    for(const edit of entry.nativeEdits){
+      if(edit.kind!=='replace' || edit.mode!=='replacement-font' || !edit.geometry)continue;
+      const eg=edit.geometry;
+      const dist=Math.hypot((eg.x||0)-g.x,(eg.y||0)-g.y);
+      if(dist>28)continue;
+      const sameNew=normalized && normalizeNativeText(edit.newText)===normalized;
+      if(sameNew)continue;
+      return true;
+    }
+    return false;
+  }
+
+  function attachHit(item,sourceItem,sourceIndex,existing){
+    if(existing&&existing.kind==='delete')return null;
+    const tx=pdfjsLib.Util.transform(viewport.transform,item.transform),fontHeight=Math.max(6,Math.hypot(tx[2],tx[3])),angle=Math.atan2(tx[1],tx[0]),width=Math.max(5,Math.abs((item.width||0)*viewport.scale));
+    const hit=document.createElement('div');
+    hit.className='object-hit text-hit';
+    hit.dataset.itemIndex=String(sourceIndex);
+    hit.style.left=tx[4]+'px';hit.style.top=(tx[5]-fontHeight)+'px';hit.style.width=width+'px';hit.style.height=(fontHeight*1.18)+'px';
+    if(Math.abs(angle)>.001)hit.style.transform='rotate('+angle+'rad)';
+    hit.title=existing?.kind==='replace'?(existing.newText||''):item.str;
+    hit.addEventListener('click',async e=>{
+      e.stopPropagation();objectTextLayer.querySelectorAll('.object-hit').forEach(el=>el.classList.remove('selected'));hit.classList.add('selected');
+      if(existing)await selectExistingNativeEdit(entry,sourceItem,sourceIndex,hit,existing,item);else await selectNativeTextObject(entry,sourceItem,sourceIndex,hit);
+    });
+    objectTextLayer.appendChild(hit);return hit;
+  }
+
+  textContent.items.forEach((item,previewIndex)=>{
+    if(!item.str||!item.str.trim())return;
+    if(isGhostDuplicateOfReplacement(item))return;
+    let sourceIndex=previewIndex,sourceItem=item,existing=null;
+    if(previewMode){
+      const g=itemNativeGeometry(item),normalized=normalizeNativeText(item.str);
+      existing=(entry.nativeEdits||[]).find(e=>e.kind==='replace'&&normalizeNativeText(e.newText)===normalized&&e.geometry&&Math.hypot((e.geometry.x||0)-g.x,(e.geometry.y||0)-g.y)<30)||null;
+      if(existing){
+        sourceIndex=existing.textItemIndex;sourceItem=originalItems[sourceIndex]||item;matchedEdits.add(sourceIndex);
+        const liveGeo=itemNativeGeometry(item);
+        existing.geometry=existing.geometry||{};
+        if(!Number.isFinite(existing.geometry.originalWidth))existing.geometry.originalWidth=Number(existing.geometry.width||sourceItem.width||0);
+        existing.appliedWidth=Number(item.width||existing.appliedWidth||existing.geometry.width||0);
+        existing.geometry.width=existing.appliedWidth;
+        existing.geometry.height=liveGeo.height;
+        existing.geometry.visualHeight=liveGeo.visualHeight;
+        existing.geometry.renderSize=liveGeo.renderSize;
+        existing.geometry.fontSize=liveGeo.fontSize;
+      }
+      else{
+        let best=-1,bestDist=1e9;
+        originalItems.forEach((oi,idx)=>{
+          if(getPageNativeEdit(entry,idx))return;
+          if(normalizeNativeText(oi.str)!==normalized)return;
+          const og=itemNativeGeometry(oi),d=Math.hypot(og.x-g.x,og.y-g.y);if(d<bestDist){bestDist=d;best=idx;}
+        });
+        if(best>=0&&bestDist<20){sourceIndex=best;sourceItem=originalItems[best];}
+        else return;
+      }
+    }else existing=getPageNativeEdit(entry,sourceIndex);
+    attachHit(item,sourceItem,sourceIndex,existing);
+  });
+
+  // Giữ object thay thế có thể chọn lại bằng geometry khi PDF.js không map được font mới.
+  if(previewMode){
+    for(const edit of (entry.nativeEdits||[])){
+      if(edit.kind!=='replace'||matchedEdits.has(edit.textItemIndex)||!edit.geometry)continue;
+      const sourceItem=originalItems[edit.textItemIndex];if(!sourceItem)continue;
+      const originalGeo=edit.geometry;
+      const sourceBase=itemNativeGeometry(sourceItem);
+      const targetRender=Math.max(1,Number(edit.appliedFontSize||originalGeo.renderSize||sourceBase.renderSize||1));
+      const ratio=targetRender/Math.max(1,Number(sourceBase.renderSize||1));
+      const synthetic={
+        str:edit.newText||'',fontName:edit.fontName||sourceItem.fontName,
+        transform:[...(originalGeo.transform||sourceItem.transform)],
+        width:Number(edit.appliedWidth||originalGeo.width||sourceItem.width||0),
+        height:Number(edit.appliedVisualHeight||originalGeo.height||sourceItem.height||targetRender)
+      };
+      // Chỉ scale chiều cao/rotation của hitbox; width lấy trực tiếp từ text mới.
+      if(Array.isArray(synthetic.transform)&&ratio!==1){synthetic.transform[0]*=ratio;synthetic.transform[1]*=ratio;synthetic.transform[2]*=ratio;synthetic.transform[3]*=ratio;}
+      attachHit(synthetic,sourceItem,edit.textItemIndex,edit);
+    }
+  }
+}
+async function renderObjectEditorPage(){
+  const token=++objectEditorRenderToken;
+  ++objectNativePreviewToken; // mọi preview native đang chạy trước đó không còn hợp lệ
+  objectPendingReselectItemIndex=null;
+  objectPendingReselectGraphicIndex=null;
+  resetObjectInspector();if(!outputPages.length){closeObjectEditor();return;}
+  objectEditorIndex=Math.max(0,Math.min(objectEditorIndex,outputPages.length-1));
+  const entry=outputPages[objectEditorIndex],src=sources[entry.sourceKey];objectPageLabel.textContent='Trang '+(objectEditorIndex+1)+' / '+outputPages.length;
+  objectPrevPage.disabled=objectEditorIndex<=0;objectNextPage.disabled=objectEditorIndex>=outputPages.length-1;renderObjectPageStrip();
+  const page=await src.pdfjsDoc.getPage(entry.origPageIndex+1);if(token!==objectEditorRenderToken)return;
+  const rotation=(page.rotate+entry.rotation)%360,base=page.getViewport({scale:1,rotation});
+  const maxW=720,maxH=Math.max(420,window.innerHeight*.62),scale=Math.max(.45,Math.min(1.55,maxW/base.width,maxH/base.height)),viewport=page.getViewport({scale,rotation});
+  objectCanvas.width=Math.ceil(viewport.width);objectCanvas.height=Math.ceil(viewport.height);objectCanvas.style.width=viewport.width+'px';objectCanvas.style.height=viewport.height+'px';objectStage.style.width=viewport.width+'px';objectStage.style.height=viewport.height+'px';objectTextLayer.innerHTML='';
+  await page.render({canvasContext:objectCanvas.getContext('2d',{alpha:false}),viewport}).promise;
+  const textContent=await page.getTextContent();objectOriginalTextItemsCache.set(entry.id,textContent.items);
+  objectCurrentViewport=viewport;await renderObjectHitLayer(page,viewport,entry,textContent,false);
+}
+function formatGraphicPositionMm(obj,edit){
+  const dx=Number(edit?.dx)||0,dy=Number(edit?.dy)||0;
+  const x=ptToMm((obj.bbox?.x0||0)+dx),y=ptToMm((obj.bbox?.y0||0)+dy);
+  return x.toFixed(1)+' × '+y.toFixed(1)+' mm';
+}
+function selectGraphicObject(entry,obj,hit){
+  const existing=getPageGraphicEdit(entry,obj.graphicIndex);
+  objectSelected={kind:'graphic',entry,graphic:obj,graphicIndex:obj.graphicIndex,hit,existing};
+  setObjectInspectorMode('graphic');
+  objectGraphicType.textContent=obj.label||'Object';
+  objectGraphicPosition.textContent=formatGraphicPositionMm(obj,existing);
+  objectCapability.className='object-status ok';objectCapability.textContent='✓ Đã chọn';
+  objectDeleteText.disabled=false;objectUndoEdit.disabled=!existing;objectUndoEdit.textContent='↶ Khôi phục object';
+}
+async function selectNativeTextObject(entry,item,itemIndex,hit){
+  const existing=getPageNativeEdit(entry,itemIndex);
+  objectSelected={kind:'text',entry,item,itemIndex,hit,analysis:null,existing:null};
+  setObjectInspectorMode('text');objectUndoEdit.textContent='↶ Khôi phục chữ gốc';
+  objectTextValue.disabled=false;
+  objectTextValue.value=existing?(existing.kind==='delete'?'':existing.newText):item.str;
+  const geo=itemNativeGeometry(item);
+  objectFontMeta.textContent='Đang nhận diện…';
+  objectFontSizeMeta.textContent=formatFontSizeMm(geo.renderSize||geo.fontSize);
+  objectCapability.className='object-status warn';
+  objectCapability.textContent='Đang kiểm tra…';
+  objectApplyText.disabled=true;
+  objectDeleteText.disabled=true;
+  objectUndoEdit.disabled=!existing;
+
+  const analysis=await analyzeNativeTextObject(entry,item.str);
+  if(!objectSelected||objectSelected.itemIndex!==itemIndex||objectSelected.entry.id!==entry.id)return;
+  objectSelected.analysis=analysis;
+  if(analysis.show){
+    objectFontMeta.textContent=analysis.show.fontDisplayName||analysis.fontLabel||'Không xác định';
+    objectFontSizeMeta.textContent=formatFontSizeMm(geo.renderSize||geo.fontSize);
+  }else{
+    objectFontMeta.textContent='Không xác định';
+  }
+  if(analysis.supported){
+    objectDeleteText.disabled=false;
+    await updateSelectedEditCapability();
+  }else{
+    objectCapability.className='object-status bad';
+    objectCapability.textContent='Không thể sửa object này.';
+  }
+}
+async function selectExistingNativeEdit(entry,sourceItem,itemIndex,hit,edit,previewItem){
+  objectSelected={kind:'text',entry,item:sourceItem,itemIndex,hit,analysis:null,existing:edit,previewItem};
+  setObjectInspectorMode('text');objectUndoEdit.textContent='↶ Khôi phục chữ gốc';
+  objectTextValue.disabled=false;
+  objectTextValue.value=edit.kind==='delete'?'':edit.newText;
+  const currentFontName=edit.mode==='replacement-font'
+    ? (edit.replacementFontName||nativeReplacementFontName||'Noto Sans')
+    : (edit.fontDisplayName||edit.fontLabel||cleanPdfFontDisplayName(edit.fontName||sourceItem.fontName));
+  objectFontMeta.textContent=currentFontName;
+  const currentSize=Number(edit.geometry?.renderSize||edit.appliedFontSize||edit.geometry?.fontSize||itemNativeGeometry(sourceItem).renderSize||0);
+  objectFontSizeMeta.textContent=formatFontSizeMm(currentSize);
+  objectUndoEdit.disabled=false;
+  objectDeleteText.disabled=false;
+  objectApplyText.disabled=false;
+  objectCapability.className='object-status ok';
+  objectCapability.textContent='✓ Đã chọn';
+  try{
+    const analysis=await analyzeNativeTextObject(entry,edit.originalText);
+    objectSelected.analysis=analysis;
+  }catch(_){}
+}
+async function updateSelectedEditCapability(){
+  if(!objectSelected||!objectSelected.analysis?.supported)return;
+  const text=objectTextValue.value,show=objectSelected.analysis.show,encoded=encodeUnicodeWithFont(text,show.fontInfo);
+  if(encoded.ok){
+    objectApplyText.disabled=false;
+    objectDeleteText.disabled=false;
+    objectCapability.className='object-status ok';
+    objectCapability.textContent='✓ Có thể sửa';
+    return;
+  }
+  if(objectAutoFallbackFont?.checked&&nativeReplacementFontBytes){
+    const can=await replacementFontSupports(text);
+    if(can.ok){
+      objectApplyText.disabled=false;
+      objectDeleteText.disabled=false;
+      objectCapability.className='object-status ok';
+      objectCapability.textContent='✓ Có thể sửa';
+      return;
+    }
+    objectApplyText.disabled=true;
+    objectCapability.className='object-status bad';
+    objectCapability.textContent='Font đã chọn không hỗ trợ nội dung này.';
+    return;
+  }
+  objectApplyText.disabled=true;
+  objectDeleteText.disabled=false;
+  objectCapability.className='object-status bad';
+  objectCapability.textContent='Cần font Unicode để sửa nội dung này.';
+}
+
+async function refreshObjectNativePreview(){
+  const entry=outputPages[objectEditorIndex];if(!entry||((entry.nativeEdits||[]).length===0&&(entry.graphicEdits||[]).length===0)){await renderObjectEditorPage();return;}
+  const previewToken=++objectNativePreviewToken;
+  const entryId=entry.id;
+  const stillCurrent=()=>previewToken===objectNativePreviewToken && outputPages[objectEditorIndex]?.id===entryId;
+  try{
+    showStatus('Đang cập nhật preview…',3000);
+    const src=sources[entry.sourceKey],doc=await PDFDocument.load(src.bytes.slice(0)),pg=doc.getPage(entry.origPageIndex);await applyNativeEditsToPdfPage(pg,entry.nativeEdits,entry.graphicEdits);
+    if(!stillCurrent())return;
+    const bytes=await doc.save({useObjectStreams:false});
+    if(!stillCurrent())return;
+    const previewDoc=await pdfjsLib.getDocument({data:bytes.slice(0)}).promise;
+    if(!stillCurrent())return;
+    const page=await previewDoc.getPage(entry.origPageIndex+1);
+    if(!stillCurrent())return;
+    const rotation=(page.rotate+entry.rotation)%360,base=page.getViewport({scale:1,rotation});const maxW=720,maxH=Math.max(420,window.innerHeight*.62),scale=Math.max(.45,Math.min(1.55,maxW/base.width,maxH/base.height)),viewport=page.getViewport({scale,rotation});
+    objectCanvas.width=Math.ceil(viewport.width);objectCanvas.height=Math.ceil(viewport.height);objectCanvas.style.width=viewport.width+'px';objectCanvas.style.height=viewport.height+'px';objectStage.style.width=viewport.width+'px';objectStage.style.height=viewport.height+'px';await page.render({canvasContext:objectCanvas.getContext('2d',{alpha:false}),viewport}).promise;
+    if(!stillCurrent())return;
+    const textContent=await page.getTextContent();
+    if(!stillCurrent())return;
+    resetObjectInspector();objectCurrentViewport=viewport;await renderObjectHitLayer(page,viewport,entry,textContent,true);
+    const reselect=objectPendingReselectItemIndex;objectPendingReselectItemIndex=null;
+    if(reselect!==null&&reselect!==undefined){
+      const target=objectTextLayer.querySelector('.object-hit[data-item-index="'+reselect+'"]');
+      if(target)setTimeout(()=>target.click(),0);
+    }
+    const reselectGraphic=objectPendingReselectGraphicIndex;objectPendingReselectGraphicIndex=null;
+    if(reselectGraphic!==null&&reselectGraphic!==undefined){
+      const target=objectTextLayer.querySelector('.graphic-hit[data-graphic-index="'+reselectGraphic+'"]');
+      if(target)setTimeout(()=>target.click(),0);
+    }
+    showStatus('✓ Preview đã cập nhật');
+  }catch(err){console.error(err);showStatus('Native preview lỗi: '+err.message,6000);objectCapability.className='object-status bad';objectCapability.textContent='Preview thất bại: '+err.message;}
+}
+if(openObjectEditorBtn)openObjectEditorBtn.addEventListener('click',()=>openObjectEditor(0));
+if(objectEditorClose)objectEditorClose.addEventListener('click',closeObjectEditor);
+if(objectEditorModalBackdrop)objectEditorModalBackdrop.addEventListener('click',e=>{if(e.target===objectEditorModalBackdrop)closeObjectEditor();});
+if(objectPrevPage)objectPrevPage.addEventListener('click',()=>{if(objectEditorIndex>0){objectEditorIndex--;renderObjectEditorPage();}});
+if(objectNextPage)objectNextPage.addEventListener('click',()=>{if(objectEditorIndex<outputPages.length-1){objectEditorIndex++;renderObjectEditorPage();}});
+if(objectRefreshPreview)objectRefreshPreview.addEventListener('click',refreshObjectNativePreview);
+if(objectExportPdfBtn)objectExportPdfBtn.addEventListener('click',async()=>{closeObjectEditor();await exportPdf();});
+if(objectTextValue)objectTextValue.addEventListener('input',()=>{if(objectSelected?.kind==='text'&&objectSelected?.analysis?.supported)updateSelectedEditCapability();});
+if(objectAutoFallbackFont)objectAutoFallbackFont.addEventListener('change',()=>{if(objectSelected?.kind==='text'&&objectSelected?.analysis?.supported)updateSelectedEditCapability();});
+if(objectChooseFont)objectChooseFont.addEventListener('click',()=>objectReplacementFontInput?.click());
+if(objectReplacementFontInput)objectReplacementFontInput.addEventListener('change',async e=>{
+  const f=e.target.files&&e.target.files[0];if(!f)return;
+  try{
+    showStatus('Đang kiểm tra font…',3000);
+    await validateAndSetReplacementFont(new Uint8Array(await f.arrayBuffer()),f.name,'file cục bộ');
+    showStatus('✓ Đã đổi font');
+    if(objectSelected?.kind==='text'&&objectSelected?.analysis?.supported)await updateSelectedEditCapability();
+  }catch(err){
+    console.error(err);
+    showStatus('Font không hợp lệ: '+err.message,5000);
+  }finally{e.target.value='';}
+});
+if(objectApplyText)objectApplyText.addEventListener('click',async()=>{
+  if(!objectSelected||objectSelected.kind!=='text')return;
+  if(!objectSelected.analysis?.supported){showStatus('Object này chưa ánh xạ native được');return;}
+  const newText=String(objectTextValue.value||'').normalize('NFC'),show=objectSelected.analysis.show,encoded=encodeUnicodeWithFont(newText,show.fontInfo);let mode='original-font';
+  if(!encoded.ok){
+    if(!(objectAutoFallbackFont?.checked&&nativeReplacementFontBytes)){await updateSelectedEditCapability();return;}
+    const can=await replacementFontSupports(newText);if(!can.ok){objectCapability.className='object-status bad';objectCapability.textContent=can.reason;return;}mode='replacement-font';
+  }
+  const sourceGeo=itemNativeGeometry(objectSelected.item);
+  const priorGeo=objectSelected.existing?.geometry||null;
+  const geo=priorGeo?{...priorGeo,transform:Array.isArray(priorGeo.transform)?[...priorGeo.transform]:[...sourceGeo.transform]}:{...sourceGeo};
+  if(!Number.isFinite(geo.originalWidth))geo.originalWidth=Number(sourceGeo.width||geo.width||0);
+  const edit={kind:'replace',textItemIndex:objectSelected.itemIndex,showIndex:show.showIndex,operatorStart:show.operatorStart,operandStart:show.operandStart,operandEnd:show.operandEnd,fontName:show.fontName,fontDisplayName:show.fontDisplayName||show.fontInfo?.displayName||cleanPdfFontDisplayName(show.fontName),fontLabel:show.fontDisplayName||show.fontInfo?.displayName||cleanPdfFontDisplayName(show.fontName),replacementFontName:mode==='replacement-font'?nativeReplacementFontName:null,encoding:show.encoding,operator:show.operator,sourceTfSize:show.fontSize,originalText:objectSelected.item.str,newText,mode,geometry:geo,fillColor:show.fillColor};
+  upsertPageNativeEdit(objectSelected.entry,edit);objectPendingReselectItemIndex=objectSelected.itemIndex;pushHistory();objectUndoEdit.disabled=false;renderObjectPageStrip();objectCapability.className='object-status ok';objectCapability.textContent='✓ Đã sửa';await refreshObjectNativePreview();
+});
+if(objectDeleteText)objectDeleteText.addEventListener('click',async()=>{
+  if(!objectSelected)return;
+  if(objectSelected.kind==='graphic'){
+    const obj=objectSelected.graphic,prior=getPageGraphicEdit(objectSelected.entry,obj.graphicIndex);
+    const del={kind:'delete',graphicIndex:obj.graphicIndex,type:obj.type,label:obj.label,resourceName:obj.resourceName||null,operator:obj.operator,start:obj.start,end:obj.end,ctm:[...(obj.ctm||[1,0,0,1,0,0])],bbox:{...obj.bbox},dx:Number(prior?.dx)||0,dy:Number(prior?.dy)||0};
+    upsertPageGraphicEdit(objectSelected.entry,del);pushHistory();renderObjectPageStrip();objectCapability.className='object-status ok';objectCapability.textContent='✓ Đã xóa';await refreshObjectNativePreview();return;
+  }
+  if(objectSelected.kind!=='text')return;
+  const existing=objectSelected.existing||getPageNativeEdit(objectSelected.entry,objectSelected.itemIndex);
+  const show=objectSelected.analysis?.show;
+  if(!existing&&!objectSelected.analysis?.supported)return;
+  const geo=existing?.geometry||itemNativeGeometry(objectSelected.item);
+  const del={kind:'delete',textItemIndex:objectSelected.itemIndex,showIndex:existing?.showIndex??show.showIndex,operatorStart:existing?.operatorStart??show.operatorStart,operandStart:existing?.operandStart??show.operandStart,operandEnd:existing?.operandEnd??show.operandEnd,fontName:existing?.fontName??show.fontName,fontDisplayName:existing?.fontDisplayName??show.fontDisplayName??show.fontInfo?.displayName,fontLabel:existing?.fontLabel||show.fontDisplayName||objectFontMeta.textContent,encoding:existing?.encoding??show.encoding,operator:existing?.operator??show.operator,sourceTfSize:existing?.sourceTfSize??show.fontSize,originalText:existing?.originalText??objectSelected.item.str,newText:'',mode:'delete',geometry:geo,fillColor:existing?.fillColor??show.fillColor};
+  upsertPageNativeEdit(objectSelected.entry,del);pushHistory();renderObjectPageStrip();objectCapability.className='object-status ok';objectCapability.textContent='✓ Đã xóa';await refreshObjectNativePreview();
+});
+if(objectUndoEdit)objectUndoEdit.addEventListener('click',async()=>{
+  if(!objectSelected)return;
+  const liveEntry=outputPages.find(p=>p.id===objectSelected.entry.id);if(!liveEntry)return;
+  ++objectNativePreviewToken;objectPendingReselectItemIndex=null;objectPendingReselectGraphicIndex=null;
+  if(objectSelected.kind==='graphic'){
+    removePageGraphicEdit(liveEntry,objectSelected.graphicIndex);objectSelected=null;pushHistory();renderObjectPageStrip();await refreshObjectNativePreview();showStatus('✓ Đã khôi phục object');return;
+  }
+  if(objectSelected.kind!=='text')return;
+  removePageNativeEdit(liveEntry,objectSelected.itemIndex);objectSelected=null;pushHistory();renderObjectPageStrip();await renderObjectEditorPage();showStatus('✓ Đã khôi phục chữ gốc');
+});
+
 // ================= Build merged pdf-lib document =================
 async function buildMergedDocument(pagesList){
   const outDoc = await PDFDocument.create();
@@ -1871,19 +3173,60 @@ async function buildMergedDocument(pagesList){
     const [copiedPage] = await outDoc.copyPages(srcDoc, [page.origPageIndex]);
     const baseRotation = copiedPage.getRotation().angle || 0;
     copiedPage.setRotation(degrees((baseRotation + page.rotation) % 360));
+    if((page.nativeEdits && page.nativeEdits.length)||(page.graphicEdits&&page.graphicEdits.length)){
+      await applyNativeEditsToPdfPage(copiedPage, page.nativeEdits, page.graphicEdits);
+    }
     outDoc.addPage(copiedPage);
   }
   return outDoc;
 }
 
 // ================= Export =================
+const HEAVY_PDF_PREVIEW_PAGE_THRESHOLD = 300;
+
+function askHeavyPdfPreview(pageCount){
+  if(pageCount<=HEAVY_PDF_PREVIEW_PAGE_THRESHOLD)return Promise.resolve(true);
+  return new Promise(resolve=>{
+    const backdrop=document.createElement('div');
+    backdrop.className='modal-backdrop';
+    backdrop.style.zIndex='520';
+    const box=document.createElement('div');
+    box.className='modal-box';
+    box.style.maxWidth='470px';
+    box.innerHTML=`
+      <div class="modal-head"><h3>PDF có ${pageCount} trang</h3></div>
+      <p class="modal-desc" style="margin-bottom:18px">Xem trước PDF lớn sẽ dùng thêm bộ nhớ và có thể chậm hơn. Bạn có muốn xem trước trước khi lưu không?</p>
+      <div class="modal-actions">
+        <button class="nav-btn btn-plain" data-choice="save">⬇ Lưu ngay</button>
+        <button class="nav-btn orange" data-choice="preview">👁 Xem trước</button>
+      </div>`;
+    backdrop.appendChild(box);document.body.appendChild(backdrop);
+    const done=value=>{backdrop.remove();resolve(value);};
+    box.querySelector('[data-choice="preview"]').addEventListener('click',()=>done(true));
+    box.querySelector('[data-choice="save"]').addEventListener('click',()=>done(false));
+    backdrop.addEventListener('click',e=>{if(e.target===backdrop)done(false);});
+  });
+}
+
+async function deliverPdfResult(bytes, filename, title, summary, pageCount){
+  const showPreview=await askHeavyPdfPreview(Number(pageCount)||0);
+  if(showPreview){
+    openPreviewModal(bytes, filename, title, summary);
+    return;
+  }
+  showStatus('Đang mở nơi lưu file…',3000);
+  const result=await savePdfBytes(bytes, filename);
+  if(result&&result.cancelled){showStatus('Đã hủy lưu file');return;}
+  showStatus(result&&result.picked?'Đã lưu file PDF ✓':'Đã tải xuống PDF ✓');
+}
+
 async function exportPdf(){
   if(outputPages.length === 0){ showStatus('Chưa có trang nào để xuất'); return; }
-  showStatus('Đang chuẩn bị xem trước…', 6000);
+  showStatus('Đang chuẩn bị PDF…', 6000);
   try{
     const outDoc = await buildMergedDocument(outputPages);
     const bytes = await outDoc.save();
-    openPreviewModal(bytes, makeDefaultOutputName(), 'Xem trước tài liệu đã chỉnh sửa', getExportChangeSummary(outputPages.length, 'đã chỉnh sửa tài liệu'));
+    await deliverPdfResult(bytes, makeDefaultOutputName(), 'Xem trước tài liệu đã chỉnh sửa', getExportChangeSummary(outputPages.length, 'đã chỉnh sửa tài liệu'), outputPages.length);
   }catch(err){
     console.error(err);
     showStatus('Có lỗi khi ghép file: ' + err.message, 4000);
@@ -1897,7 +3240,7 @@ async function exportSelectedPages(){
   try{
     const outDoc = await buildMergedDocument(selectedPages);
     const bytes = await outDoc.save();
-    openPreviewModal(bytes, makeDefaultOutputName('trang-da-chon'), 'Xem trước các trang đã chọn', getExportChangeSummary(selectedPages.length, 'xuất riêng ' + selectedPages.length + ' trang đã chọn'));
+    await deliverPdfResult(bytes, makeDefaultOutputName('trang-da-chon'), 'Xem trước các trang đã chọn', getExportChangeSummary(selectedPages.length, 'xuất riêng ' + selectedPages.length + ' trang đã chọn'), selectedPages.length);
   }catch(err){
     console.error(err);
     showStatus('Có lỗi khi xuất trang đã chọn: ' + err.message, 4000);
@@ -1945,7 +3288,7 @@ async function splitPdfByRange(){
   try{
     const outDoc = await buildMergedDocument(pages);
     const bytes = await outDoc.save();
-    openPreviewModal(bytes, makeDefaultOutputName('trang-' + from + '-' + to), 'Xem trước PDF tách trang ' + from + '–' + to, getExportChangeSummary(pages.length, 'tách riêng trang ' + from + '–' + to));
+    await deliverPdfResult(bytes, makeDefaultOutputName('trang-' + from + '-' + to), 'Xem trước PDF tách trang ' + from + '–' + to, getExportChangeSummary(pages.length, 'tách riêng trang ' + from + '–' + to), pages.length);
   }catch(err){
     console.error(err);
     showStatus('Có lỗi khi tách PDF: ' + err.message, 4000);
@@ -2430,7 +3773,7 @@ async function runOverlayMerge(){
       page.drawImage(stampImg, { ...rect, opacity });
     }
     const bytes = await pdfDoc.save();
-    openPreviewModal(bytes, makeDefaultOutputName('ghep-long'), 'Xem trước tài liệu ghép lồng', getExportChangeSummary(pdfDoc.getPageCount ? pdfDoc.getPageCount() : selectedIndices.length, 'ghép lồng PDF'));
+    { const finalCount=pdfDoc.getPageCount ? pdfDoc.getPageCount() : selectedIndices.length; await deliverPdfResult(bytes, makeDefaultOutputName('ghep-long'), 'Xem trước tài liệu ghép lồng', getExportChangeSummary(finalCount, 'ghép lồng PDF'), finalCount); }
   }catch(err){
     console.error(err);
     showStatus('Lỗi khi ghép lồng: ' + err.message, 4500);
@@ -2655,7 +3998,7 @@ async function runStampApply(){
       page.drawImage(embedded, { x, y, width: imgW, height: imgH, opacity });
     });
     const bytes = await outDoc.save();
-    openPreviewModal(bytes, makeDefaultOutputName('dong-dau'), 'Xem trước tài liệu đã đóng dấu', getExportChangeSummary(outputPages.length, 'đóng dấu/chữ ký'));
+    await deliverPdfResult(bytes, makeDefaultOutputName('dong-dau'), 'Xem trước tài liệu đã đóng dấu', getExportChangeSummary(outputPages.length, 'đóng dấu/chữ ký'), outputPages.length);
   }catch(err){
     console.error(err);
     showStatus('Lỗi khi đóng dấu: ' + err.message, 4500);
@@ -2921,6 +4264,7 @@ document.addEventListener('keydown', (e)=>{
   }
   if(e.key==='Escape'){
     if(viewerModalBackdrop.style.display==='flex') closeViewer();
+    else if(objectEditorModalBackdrop && objectEditorModalBackdrop.style.display==='flex') closeObjectEditor();
     else if(previewModalBackdrop.style.display==='flex') closePreviewModal();
     else if(rotationCheckModalBackdrop.style.display==='flex') closeRotationCheckModal();
     else if(stampModalBackdrop.style.display==='flex') closeStampModal();
