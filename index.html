@@ -854,7 +854,7 @@
 <div id="overlayModalBackdrop" class="modal-backdrop" style="display:none;">
   <div class="modal-box">
     <div class="modal-head"><h3>Ghép lồng 2 PDF</h3><button class="modal-x" id="overlayModalClose">✕</button></div>
-    <p class="modal-desc">Chọn <b>PDF gốc</b>, sau đó chọn <b>PDF dán</b> — trang PDF dán sẽ được đè lên toàn bộ hoặc một số trang bạn chọn trong PDF gốc.</p>
+    <p class="modal-desc">Chọn <b>PDF gốc</b>, sau đó chọn <b>PDF dán</b> — trang PDF dán sẽ được ghép trực tiếp dạng <b>vector</b> để giữ nét chữ và đường line sắc nét khi zoom/in.</p>
 
     <div class="modal-section">
       <div class="modal-section-title">1. PDF gốc (tài liệu nền)</div>
@@ -3750,30 +3750,218 @@ function fitRectInside(srcW, srcH, dstW, dstH){
   return { x:(dstW - width) / 2, y:(dstH - height) / 2, width, height };
 }
 
+function normalizeQuarterRotation(angle){
+  const n = ((Number(angle) || 0) % 360 + 360) % 360;
+  if(n < 45 || n >= 315) return 0;
+  if(n < 135) return 90;
+  if(n < 225) return 180;
+  return 270;
+}
+
+function getRotatedPageSize(size, rotation){
+  const r = normalizeQuarterRotation(rotation);
+  return (r === 90 || r === 270)
+    ? { width:size.height, height:size.width }
+    : { width:size.width, height:size.height };
+}
+
+// Chuyển một hình chữ nhật đang tính theo hướng HIỂN THỊ của trang
+// về hệ tọa độ gốc của PDF page (trước khi /Rotate được trình đọc áp dụng).
+function visualRectToRawRect(rect, rawW, rawH, pageRotation){
+  const r = normalizeQuarterRotation(pageRotation);
+  if(r === 90){
+    return {
+      x: rawW - (rect.y + rect.height),
+      y: rect.x,
+      width: rect.height,
+      height: rect.width
+    };
+  }
+  if(r === 180){
+    return {
+      x: rawW - (rect.x + rect.width),
+      y: rawH - (rect.y + rect.height),
+      width: rect.width,
+      height: rect.height
+    };
+  }
+  if(r === 270){
+    return {
+      x: rect.y,
+      y: rawH - (rect.x + rect.width),
+      width: rect.height,
+      height: rect.width
+    };
+  }
+  return { ...rect };
+}
+
+// drawPage() xoay content trong hệ tọa độ PDF, còn /Rotate của page đích
+// sẽ được trình đọc áp dụng thêm một lần nữa. Vì vậy phải dùng GÓC TƯƠNG ĐỐI
+// giữa trang nguồn và trang đích, thay vì xoay lại toàn bộ góc của trang nguồn.
+function drawEmbeddedPageInRawRect(targetPage, embeddedPage, relativeCcwRotation, rect, options={}){
+  const r = normalizeQuarterRotation(relativeCcwRotation);
+  const common = { ...options, rotate: PDFLib.degrees(r) };
+
+  if(r === 90){
+    targetPage.drawPage(embeddedPage, {
+      ...common,
+      x: rect.x + rect.width,
+      y: rect.y,
+      width: rect.height,
+      height: rect.width
+    });
+    return;
+  }
+
+  if(r === 180){
+    targetPage.drawPage(embeddedPage, {
+      ...common,
+      x: rect.x + rect.width,
+      y: rect.y + rect.height,
+      width: rect.width,
+      height: rect.height
+    });
+    return;
+  }
+
+  if(r === 270){
+    targetPage.drawPage(embeddedPage, {
+      ...common,
+      x: rect.x,
+      y: rect.y + rect.height,
+      width: rect.height,
+      height: rect.width
+    });
+    return;
+  }
+
+  targetPage.drawPage(embeddedPage, {
+    ...common,
+    x: rect.x,
+    y: rect.y,
+    width: rect.width,
+    height: rect.height
+  });
+}
+
 async function runOverlayMerge(){
   if(!overlayBaseSourceKey){ showStatus('Chưa chọn PDF gốc'); return; }
   if(!overlayStampSourceKey || overlayStampPageIndex === null){ showStatus('Chưa chọn PDF dán'); return; }
   const selectedIndices = overlayBasePages.filter(e=>e.selected).map(e=>e.pageIndex);
   if(selectedIndices.length === 0){ showStatus('Chưa chọn trang nào trong PDF gốc để đè lên'); return; }
-  showStatus('Đang ghép lồng…', 8000);
+  showStatus('Đang ghép lồng vector…', 8000);
+
   try{
     const baseSrc = sources[overlayBaseSourceKey];
+    const stampSrc = sources[overlayStampSourceKey];
+    if(!stampSrc) throw new Error('Không tìm thấy PDF dán');
+
     const pdfDoc = await PDFDocument.load(baseSrc.bytes.slice(0));
-
-    const stampRendered = await renderOverlayStampPageAsPng(overlayStampSourceKey, overlayStampPageIndex);
-    const stampImg = await pdfDoc.embedPng(stampRendered.bytes);
-
     const opacity = parseInt(overlayOpacity.value, 10) / 100;
     const pdfPages = pdfDoc.getPages();
-    for(const idx of selectedIndices){
-      const page = pdfPages[idx];
-      if(!page) continue;
-      const { width, height } = page.getSize();
-      const rect = fitRectInside(stampRendered.width, stampRendered.height, width, height);
-      page.drawImage(stampImg, { ...rect, opacity });
+
+    // Ưu tiên ghép trực tiếp PDF -> PDF để giữ nguyên vector, font và line.
+    // BlendMode.Multiply làm vùng trắng của PDF dán không che nội dung PDF gốc.
+    let vectorStamp = null;
+    let vectorStampSize = null;
+    let vectorStampVisualSize = null;
+    let vectorStampRotation = 0;
+    let vectorMode = false;
+
+    try{
+      if(!PDFLib.BlendMode || !PDFLib.BlendMode.Multiply){
+        throw new Error('Trình PDF hiện tại chưa hỗ trợ Multiply blend mode');
+      }
+
+      const stampDoc = await PDFDocument.load(stampSrc.bytes.slice(0));
+      const stampPage = stampDoc.getPage(overlayStampPageIndex);
+      vectorStampSize = stampPage.getSize();
+
+      // Dùng PDF.js để lấy rotation HIỆU LỰC (kể cả /Rotate kế thừa từ Page Tree).
+      // Đây cũng chính là rotation mà phần preview đang dùng để hiển thị.
+      const stampJsPage = await stampSrc.pdfjsDoc.getPage(overlayStampPageIndex + 1);
+      vectorStampRotation = normalizeQuarterRotation(stampJsPage.rotate || stampPage.getRotation().angle || 0);
+      const stampViewport = stampJsPage.getViewport({ scale: 1 });
+      vectorStampVisualSize = { width: stampViewport.width, height: stampViewport.height };
+
+      vectorStamp = await pdfDoc.embedPage(stampPage);
+      vectorMode = true;
+    }catch(vectorErr){
+      console.warn('Không thể ghép vector, chuyển sang PNG dự phòng:', vectorErr);
     }
+
+    if(vectorMode){
+      for(const idx of selectedIndices){
+        const page = pdfPages[idx];
+        if(!page) continue;
+
+        const rawTargetSize = page.getSize();
+
+        // Rotation của TRANG ĐÍCH cũng phải được tính đến. Nếu cả hai file đều
+        // là trang dọc nội bộ + /Rotate 90 để hiển thị ngang thì không được xoay
+        // stamp thêm 90 lần nữa.
+        let targetRotation = normalizeQuarterRotation(page.getRotation().angle || 0);
+        try{
+          const targetJsPage = await baseSrc.pdfjsDoc.getPage(idx + 1);
+          targetRotation = normalizeQuarterRotation(targetJsPage.rotate || targetRotation);
+        }catch(_e){}
+
+        const targetVisualSize = getRotatedPageSize(rawTargetSize, targetRotation);
+        const visualRect = fitRectInside(
+          vectorStampVisualSize.width,
+          vectorStampVisualSize.height,
+          targetVisualSize.width,
+          targetVisualSize.height
+        );
+        const rawRect = visualRectToRawRect(
+          visualRect,
+          rawTargetSize.width,
+          rawTargetSize.height,
+          targetRotation
+        );
+
+        // /Rotate là rotation hiển thị của page. drawPage() dùng rotation trong
+        // content stream, nên góc cần vẽ là target - source (CCW) để sau khi
+        // page đích được viewer xoay, stamp có đúng hướng hiển thị như nguồn.
+        const relativeCcwRotation = normalizeQuarterRotation(targetRotation - vectorStampRotation);
+
+        drawEmbeddedPageInRawRect(
+          page,
+          vectorStamp,
+          relativeCcwRotation,
+          rawRect,
+          {
+            opacity,
+            blendMode: PDFLib.BlendMode.Multiply
+          }
+        );
+      }
+    }else{
+      // Dự phòng cho PDF đặc biệt/không nhúng được: dùng cách raster cũ.
+      const stampRendered = await renderOverlayStampPageAsPng(overlayStampSourceKey, overlayStampPageIndex);
+      const stampImg = await pdfDoc.embedPng(stampRendered.bytes);
+
+      for(const idx of selectedIndices){
+        const page = pdfPages[idx];
+        if(!page) continue;
+
+        const { width, height } = page.getSize();
+        const rect = fitRectInside(stampRendered.width, stampRendered.height, width, height);
+        page.drawImage(stampImg, { ...rect, opacity });
+      }
+    }
+
     const bytes = await pdfDoc.save();
-    { const finalCount=pdfDoc.getPageCount ? pdfDoc.getPageCount() : selectedIndices.length; await deliverPdfResult(bytes, makeDefaultOutputName('ghep-long'), 'Xem trước tài liệu ghép lồng', getExportChangeSummary(finalCount, 'ghép lồng PDF'), finalCount); }
+    const finalCount = pdfDoc.getPageCount ? pdfDoc.getPageCount() : selectedIndices.length;
+    const modeLabel = vectorMode ? 'ghép lồng PDF vector' : 'ghép lồng PDF (PNG dự phòng)';
+    await deliverPdfResult(
+      bytes,
+      makeDefaultOutputName('ghep-long'),
+      vectorMode ? 'Xem trước tài liệu ghép lồng — Vector' : 'Xem trước tài liệu ghép lồng',
+      getExportChangeSummary(finalCount, modeLabel),
+      finalCount
+    );
   }catch(err){
     console.error(err);
     showStatus('Lỗi khi ghép lồng: ' + err.message, 4500);
