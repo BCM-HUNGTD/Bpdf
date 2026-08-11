@@ -397,6 +397,7 @@
   .preview-canvas-container {
     transform-origin: center center;
     transition: transform 0.08s ease-out;
+    will-change: transform;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -404,7 +405,7 @@
     background: #fff;
     border-radius: 4px;
   }
-  .preview-canvas-container canvas { display: block; max-height: 54vh; max-width: 100%; height: auto; border-radius: 4px; }
+  .preview-canvas-container canvas { display:block; max-height:none; max-width:none; border-radius:4px; image-rendering:auto; }
 
   /* ================= Fullscreen viewer ================= */
   .viewer-backdrop {
@@ -430,7 +431,8 @@
     box-shadow: 0 12px 44px rgba(0,0,0,0.55); border-radius: 4px;
     transform-origin: center center;
     transition: transform 0.08s ease-out;
-    max-height: 72vh; max-width: 80vw; object-fit: contain;
+    will-change: transform;
+    max-height:none; max-width:none; object-fit:contain; image-rendering:auto;
   }
 
   .viewer-title { color: #fff; font-size: 13px; opacity: 0.85; text-align: center; }
@@ -802,19 +804,20 @@
   .region-selection-layer{ position:absolute; inset:0; pointer-events:none; z-index:5; overflow:visible; }
   .region-selection-box{
     position:absolute;
-    border:calc(.8px * var(--region-inv-zoom)) solid #FF5A12;
-    background:rgba(255,90,18,.018);
+    /* Hairline: giữ đường biên cực mảnh ở mọi mức zoom để canh sát nội dung. */
+    border:calc(.35px * var(--region-inv-zoom)) solid #FF5A12;
+    background:transparent;
     box-shadow:none;
     pointer-events:none;
   }
-  .region-selection-box.draft{ border-style:dashed; background:rgba(255,90,18,.012); }
+  .region-selection-box.draft{ border-style:dashed; background:transparent; }
   .region-resize-handle{
     position:absolute; z-index:8; pointer-events:auto;
-    width:calc(8px * var(--region-inv-zoom));
-    height:calc(8px * var(--region-inv-zoom));
-    border:calc(1px * var(--region-inv-zoom)) solid #FF5A12;
+    width:calc(7px * var(--region-inv-zoom));
+    height:calc(7px * var(--region-inv-zoom));
+    border:calc(.5px * var(--region-inv-zoom)) solid #FF5A12;
     background:#fff; border-radius:50%;
-    box-shadow:0 0 0 calc(1px * var(--region-inv-zoom)) rgba(255,255,255,.72);
+    box-shadow:0 0 0 calc(.5px * var(--region-inv-zoom)) rgba(255,255,255,.62);
   }
   .region-resize-handle.nw{ left:0; top:0; transform:translate(-50%,-50%); cursor:nwse-resize; }
   .region-resize-handle.n { left:50%; top:0; transform:translate(-50%,-50%); cursor:ns-resize; }
@@ -826,7 +829,7 @@
   .region-resize-handle.w { left:0; top:50%; transform:translate(-50%,-50%); cursor:ew-resize; }
   .region-selection-box.resizing{
     border-color:#E64D08;
-    background:rgba(255,90,18,.035);
+    background:rgba(255,90,18,.008);
   }
   .region-selection-label{
     position:absolute;
@@ -1395,8 +1398,58 @@ class RenderQueue{
     item.task().then(item.resolve, item.reject).finally(()=>{ this.running--; this._next(); });
   }
 }
-const renderQueue = new RenderQueue(3);
+const RENDER_CONCURRENCY = Math.min(5, Math.max(3, Math.floor((navigator.hardwareConcurrency || 6) / 2)));
+const renderQueue = new RenderQueue(RENDER_CONCURRENCY);
 const thumbCache = new Map();
+
+// Production mode: keep console quiet. Set true only when diagnosing a specific issue.
+const DEBUG_MODE = false;
+const debugLog = (...args) => { if(DEBUG_MODE) console.log(...args); };
+const debugWarn = (...args) => { if(DEBUG_MODE) console.warn(...args); };
+const debugError = (...args) => { if(DEBUG_MODE) console.error(...args); };
+
+// Read-only pdf-lib documents are expensive to parse. Cache them per source and
+// reuse for thumbnails/object analysis/export. Operations that mutate a document
+// still load their own private copy.
+const pdfLibSourceDocCache = new Map();
+async function getPdfLibSourceDocCached(sourceKey){
+  if(pdfLibSourceDocCache.has(sourceKey)) return pdfLibSourceDocCache.get(sourceKey);
+  const src = sources[sourceKey];
+  if(!src) throw new Error('Không tìm thấy nguồn PDF');
+  const promise = PDFDocument.load(src.bytes).catch(err=>{
+    pdfLibSourceDocCache.delete(sourceKey);
+    throw err;
+  });
+  pdfLibSourceDocCache.set(sourceKey, promise);
+  return promise;
+}
+
+// PDF.js already caches internally, but this avoids repeated promise/object lookup
+// in hot paths such as zoom, stamp preview and thumbnail rendering.
+const pdfJsPageCache = new WeakMap();
+function getPdfJsPageCached(doc, pageNumber){
+  if(!doc) return Promise.reject(new Error('PDF.js document chưa sẵn sàng'));
+  let pages = pdfJsPageCache.get(doc);
+  if(!pages){ pages = new Map(); pdfJsPageCache.set(doc, pages); }
+  if(!pages.has(pageNumber)){
+    const promise = doc.getPage(pageNumber).catch(err=>{ pages.delete(pageNumber); throw err; });
+    pages.set(pageNumber, promise);
+  }
+  return pages.get(pageNumber);
+}
+
+// One observer for all lazy thumbnails instead of one IntersectionObserver/page.
+const lazyThumbJobs = new WeakMap();
+const lazyThumbObserver = ('IntersectionObserver' in window) ? new IntersectionObserver(entries=>{
+  for(const entry of entries){
+    if(!entry.isIntersecting) continue;
+    const el = entry.target;
+    const job = lazyThumbJobs.get(el);
+    lazyThumbObserver.unobserve(el);
+    lazyThumbJobs.delete(el);
+    if(job) renderGenericThumb(job.sourceKey, job.pageIndex, job.rotation, job.width, el.querySelector('.thumb-wrap'));
+  }
+}, { rootMargin:'280px' }) : null;
 
 let sources = {};       // sourceKey -> { name, bytes, pdfjsDoc, numPages }
 let outputPages = [];   // { id, sourceKey, sourceName, origPageIndex, rotation }
@@ -1535,7 +1588,7 @@ async function savePdfBytes(bytes, filename){
       return { picked: true };
     }catch(err){
       if(err && err.name === 'AbortError') return { cancelled: true };
-      console.warn('Không mở được hộp chọn nơi lưu, dùng tải xuống mặc định:', err);
+      debugWarn('Không mở được hộp chọn nơi lưu, dùng tải xuống mặc định:', err);
     }
   }
   downloadBytes(bytes, suggestedName);
@@ -1902,7 +1955,7 @@ async function getThumbCanvas(sourceKey, pageIndex, rotation, targetWidth){
   return renderQueue.add(async ()=>{
     if(thumbCache.has(cacheKey)) return cloneCanvas(thumbCache.get(cacheKey));
     try{
-      const pdfPage = await src.pdfjsDoc.getPage(pageIndex + 1);
+      const pdfPage = await getPdfJsPageCached(src.pdfjsDoc, pageIndex + 1);
       const effectiveRotation = (((pdfPage.rotate || 0) + rotation) % 360 + 360) % 360;
       const testViewport = pdfPage.getViewport({ scale: 1, rotation: effectiveRotation });
       const scale = targetWidth / testViewport.width;
@@ -1913,6 +1966,12 @@ async function getThumbCanvas(sourceKey, pageIndex, rotation, targetWidth){
       const ctx = canvas.getContext('2d', { alpha:false });
       await pdfPage.render({ canvasContext: ctx, viewport }).promise;
       thumbCache.set(cacheKey, canvas);
+      // Keep the cache bounded; old entries are cheap to regenerate lazily.
+      if(thumbCache.size > 700){
+        const removeCount = 140;
+        const keys = thumbCache.keys();
+        for(let i=0;i<removeCount;i++){ const k=keys.next(); if(k.done) break; thumbCache.delete(k.value); }
+      }
       return cloneCanvas(canvas);
     }catch(err){ return null; }
   });
@@ -1934,15 +1993,13 @@ async function renderGenericThumb(sourceKey, pageIndex, rotation, width, wrapEl)
   }
 }
 function attachLazyThumb(el, sourceKey, pageIndex, rotation, width){
-  const observer = new IntersectionObserver((entries)=>{
-    entries.forEach(entry=>{
-      if(entry.isIntersecting){
-        renderGenericThumb(sourceKey, pageIndex, rotation, width, el.querySelector('.thumb-wrap'));
-        observer.unobserve(el);
-      }
-    });
-  }, { rootMargin: '250px' });
-  observer.observe(el);
+  if(!el) return;
+  if(lazyThumbObserver){
+    lazyThumbJobs.set(el,{sourceKey,pageIndex,rotation,width});
+    lazyThumbObserver.observe(el);
+  }else{
+    renderGenericThumb(sourceKey,pageIndex,rotation,width,el.querySelector('.thumb-wrap'));
+  }
 }
 
 // ================= Output grid =================
@@ -2085,16 +2142,19 @@ function renderOutput() {
   pageCountEl.textContent = outputPages.length + ' trang';
   updateMainDropzoneVisibility();
 
+  const outputPageById = new Map(outputPages.map(p=>[p.id,p]));
   const outputObserver = new IntersectionObserver((entries) => {
     entries.forEach(entry => {
       if (entry.isIntersecting) {
         const el = entry.target;
-        const page = outputPages.find(p => p.id === el.dataset.id);
+        const page = outputPageById.get(el.dataset.id);
         if (page) renderOutputThumb(page, el.querySelector('.thumb-wrap'));
         outputObserver.unobserve(el);
       }
     });
   }, { rootMargin: '300px' });
+  const fragment = document.createDocumentFragment();
+  const cardsToObserve = [];
 
   outputPages.forEach((page, idx) => {
     const card = document.createElement('div');
@@ -2176,9 +2236,11 @@ function renderOutput() {
       toggleSelect(page.id, idx, e.shiftKey); 
     });
 
-    grid.appendChild(card);
-    outputObserver.observe(card);
+    fragment.appendChild(card);
+    cardsToObserve.push(card);
   });
+  grid.appendChild(fragment);
+  cardsToObserve.forEach(card=>outputObserver.observe(card));
 }
 
 async function renderOutputThumb(page, wrapEl){
@@ -2260,6 +2322,7 @@ function clearNativeSourceCache(sourceKey){
   for(const key of nativePageContentCache.keys()){
     if(key.startsWith(prefix))nativePageContentCache.delete(key);
   }
+  pdfLibSourceDocCache.delete(sourceKey);
 }
 let nativeReplacementFontBytes = null;
 let nativeReplacementFontName = '';
@@ -2550,7 +2613,7 @@ async function getNativeFontMaps(pdfPage){
         const tu=typeof fontObj.lookup==='function'?fontObj.lookup(PDFLib.PDFName.of('ToUnicode')):null;
         const bytes=decodeRawStreamBytes(tu);
         if(bytes)toUnicode=parseToUnicodeCMap(bytesToPdfText(bytes));
-      }catch(err){console.warn('Không đọc được ToUnicode của /'+name,err);}
+      }catch(err){debugWarn('Không đọc được ToUnicode của /'+name,err);}
       fonts[name]={
         name,subtype,encodingName,baseFontName,
         displayName:cleanPdfFontDisplayName(baseFontName||name),
@@ -2558,7 +2621,7 @@ async function getNativeFontMaps(pdfPage){
         toUnicode
       };
     }
-  }catch(err){console.warn('Không đọc được font resources',err);}
+  }catch(err){debugWarn('Không đọc được font resources',err);}
   return fonts;
 }
 
@@ -2599,7 +2662,7 @@ async function getNativeXObjectMaps(pdfPage){
       }
       map[name]={name,subtype,bbox,matrix};
     }
-  }catch(err){console.warn('Không đọc được XObject resources',err);}
+  }catch(err){debugWarn('Không đọc được XObject resources',err);}
   return map;
 }
 function nativeMatrixMultiply(m1,m2){
@@ -2728,7 +2791,7 @@ function compactNativeText(s){return normalizeNativeText(s).replace(/\s+/g,'');}
 async function getDecodedPageContent(pageEntry){
   const key=pageEntry.sourceKey+'|'+pageEntry.origPageIndex;
   if(nativePageContentCache.has(key))return nativePageContentCache.get(key);
-  const src=sources[pageEntry.sourceKey],doc=await PDFDocument.load(src.bytes.slice(0)),page=doc.getPage(pageEntry.origPageIndex);
+  const src=sources[pageEntry.sourceKey],doc=await getPdfLibSourceDocCached(pageEntry.sourceKey),page=doc.getPage(pageEntry.origPageIndex);
   const content=await decodePdfPageContent(page),fonts=await getNativeFontMaps(page),shows=scanPdfTextShows(content,fonts);
   const xobjects=await getNativeXObjectMaps(page),pageSize=page.getSize(),graphics=scanPdfGraphicObjects(content,xobjects,pageSize);
   const result={content,fonts,shows,xobjects,graphics,pageSize};nativePageContentCache.set(key,result);return result;
@@ -2982,7 +3045,7 @@ async function ensureDefaultNotoFont(){
       await validateAndSetReplacementFont(bytes,'Noto Sans','mặc định');
       return true;
     }catch(err){
-      console.error('Không tự nạp được Noto Sans:',err);
+      debugError('Không tự nạp được Noto Sans:',err);
       if(objectReplacementFontBadge){
         objectReplacementFontBadge.textContent='⚠ Chọn font';
         objectReplacementFontBadge.style.background='#FFF0EC';
@@ -3058,7 +3121,7 @@ async function renderObjectHitLayer(page,viewport,entry,textContent,previewMode=
   try{
     const parsed=await getDecodedPageContent(entry);
     for(const obj of (parsed.graphics||[]))attachGraphicHit(obj);
-  }catch(err){console.warn('Không dựng được graphic hit layer',err);}
+  }catch(err){debugWarn('Không dựng được graphic hit layer',err);}
 
   function isGhostDuplicateOfReplacement(item){
     if(!previewMode||!item||!Array.isArray(entry.nativeEdits))return false;
@@ -3155,7 +3218,7 @@ async function renderObjectEditorPage(){
   objectEditorIndex=Math.max(0,Math.min(objectEditorIndex,outputPages.length-1));
   const entry=outputPages[objectEditorIndex],src=sources[entry.sourceKey];objectPageLabel.textContent='Trang '+(objectEditorIndex+1)+' / '+outputPages.length;
   objectPrevPage.disabled=objectEditorIndex<=0;objectNextPage.disabled=objectEditorIndex>=outputPages.length-1;renderObjectPageStrip();
-  const page=await src.pdfjsDoc.getPage(entry.origPageIndex+1);if(token!==objectEditorRenderToken)return;
+  const page=await getPdfJsPageCached(src.pdfjsDoc, entry.origPageIndex+1);if(token!==objectEditorRenderToken)return;
   const rotation=(page.rotate+entry.rotation)%360,base=page.getViewport({scale:1,rotation});
   const maxW=720,maxH=Math.max(420,window.innerHeight*.62),scale=Math.max(.45,Math.min(1.55,maxW/base.width,maxH/base.height)),viewport=page.getViewport({scale,rotation});
   objectCanvas.width=Math.ceil(viewport.width);objectCanvas.height=Math.ceil(viewport.height);objectCanvas.style.width=viewport.width+'px';objectCanvas.style.height=viewport.height+'px';objectStage.style.width=viewport.width+'px';objectStage.style.height=viewport.height+'px';objectTextLayer.innerHTML='';
@@ -3267,7 +3330,7 @@ async function refreshObjectNativePreview(){
   const stillCurrent=()=>previewToken===objectNativePreviewToken && outputPages[objectEditorIndex]?.id===entryId;
   try{
     showStatus('Đang cập nhật preview…',3000);
-    const src=sources[entry.sourceKey],doc=await PDFDocument.load(src.bytes.slice(0)),pg=doc.getPage(entry.origPageIndex);await applyNativeEditsToPdfPage(pg,entry.nativeEdits,entry.graphicEdits);
+    const src=sources[entry.sourceKey],doc=await PDFDocument.load(src.bytes),pg=doc.getPage(entry.origPageIndex);await applyNativeEditsToPdfPage(pg,entry.nativeEdits,entry.graphicEdits);
     if(!stillCurrent())return;
     const bytes=await doc.save({useObjectStreams:false});
     if(!stillCurrent())return;
@@ -3292,7 +3355,7 @@ async function refreshObjectNativePreview(){
       if(target)setTimeout(()=>target.click(),0);
     }
     showStatus('✓ Preview đã cập nhật');
-  }catch(err){console.error(err);showStatus('Native preview lỗi: '+err.message,6000);objectCapability.className='object-status bad';objectCapability.textContent='Preview thất bại: '+err.message;}
+  }catch(err){debugError(err);showStatus('Native preview lỗi: '+err.message,6000);objectCapability.className='object-status bad';objectCapability.textContent='Preview thất bại: '+err.message;}
 }
 if(openObjectEditorBtn)openObjectEditorBtn.addEventListener('click',()=>openObjectEditor(0));
 if(objectEditorClose)objectEditorClose.addEventListener('click',closeObjectEditor);
@@ -3312,7 +3375,7 @@ if(objectReplacementFontInput)objectReplacementFontInput.addEventListener('chang
     showStatus('✓ Đã đổi font');
     if(objectSelected?.kind==='text'&&objectSelected?.analysis?.supported)await updateSelectedEditCapability();
   }catch(err){
-    console.error(err);
+    debugError(err);
     showStatus('Font không hợp lệ: '+err.message,5000);
   }finally{e.target.value='';}
 });
@@ -3362,7 +3425,7 @@ async function buildMergedDocument(pagesList){
   const outDoc = await PDFDocument.create();
   const loadedSrcDocs = {};
   const neededSources = [...new Set(pagesList.map(p=>p.sourceKey))];
-  for(const key of neededSources) loadedSrcDocs[key] = await PDFDocument.load(sources[key].bytes.slice(0));
+  for(const key of neededSources) loadedSrcDocs[key] = await getPdfLibSourceDocCached(key);
   for(const page of pagesList){
     const srcDoc = loadedSrcDocs[page.sourceKey];
     const [copiedPage] = await outDoc.copyPages(srcDoc, [page.origPageIndex]);
@@ -3423,7 +3486,7 @@ async function exportPdf(){
     const bytes = await outDoc.save();
     await deliverPdfResult(bytes, makeDefaultOutputName(), 'Xem trước tài liệu đã chỉnh sửa', getExportChangeSummary(outputPages.length, 'đã chỉnh sửa tài liệu'), outputPages.length);
   }catch(err){
-    console.error(err);
+    debugError(err);
     showStatus('Có lỗi khi ghép file: ' + err.message, 4000);
   }
 }
@@ -3437,7 +3500,7 @@ async function exportSelectedPages(){
     const bytes = await outDoc.save();
     await deliverPdfResult(bytes, makeDefaultOutputName('trang-da-chon'), 'Xem trước các trang đã chọn', getExportChangeSummary(selectedPages.length, 'xuất riêng ' + selectedPages.length + ' trang đã chọn'), selectedPages.length);
   }catch(err){
-    console.error(err);
+    debugError(err);
     showStatus('Có lỗi khi xuất trang đã chọn: ' + err.message, 4000);
   }
 }
@@ -3485,7 +3548,7 @@ async function splitPdfByRange(){
     const bytes = await outDoc.save();
     await deliverPdfResult(bytes, makeDefaultOutputName('trang-' + from + '-' + to), 'Xem trước PDF tách trang ' + from + '–' + to, getExportChangeSummary(pages.length, 'tách riêng trang ' + from + '–' + to), pages.length);
   }catch(err){
-    console.error(err);
+    debugError(err);
     showStatus('Có lỗi khi tách PDF: ' + err.message, 4000);
   }
 }
@@ -3567,6 +3630,8 @@ let prevTranslateX = 0;
 let prevTranslateY = 0;
 let isPrevDragging = false;
 let prevStartX = 0, prevStartY = 0;
+let previewZoomRenderTimer = null;
+const PREVIEW_MAX_RENDER_PIXELS = 24000000;
 
 function resetPreviewZoomTransform() {
   prevZoomScale = 1;
@@ -3584,18 +3649,28 @@ function applyPreviewZoomTransform() {
   }
 }
 
+function schedulePreviewHighResRender(delay=130){
+  if(previewZoomRenderTimer) clearTimeout(previewZoomRenderTimer);
+  previewZoomRenderTimer=setTimeout(()=>{
+    previewZoomRenderTimer=null;
+    if(currentPreviewPdfjsDoc) renderPreviewActivePage({keepVisible:true, preserveTransform:true});
+  },delay);
+}
+
 function setPreviewZoom(newScale) {
   prevZoomScale = Math.max(0.5, Math.min(5, newScale));
   if (prevZoomScale === 1) {
     prevTranslateX = 0;
     prevTranslateY = 0;
   }
+  // Phản hồi zoom ngay; sau đó PDF.js render lại theo zoom thực để không phóng bitmap cũ.
   applyPreviewZoomTransform();
+  schedulePreviewHighResRender(140);
 }
 
 if (previewZoomIn) previewZoomIn.addEventListener('click', () => setPreviewZoom(prevZoomScale + 0.25));
 if (previewZoomOut) previewZoomOut.addEventListener('click', () => setPreviewZoom(prevZoomScale - 0.25));
-if (previewZoomReset) previewZoomReset.addEventListener('click', resetPreviewZoomTransform);
+if (previewZoomReset) previewZoomReset.addEventListener('click', () => { resetPreviewZoomTransform(); schedulePreviewHighResRender(30); });
 
 if (previewViewport) {
   previewViewport.addEventListener('wheel', (e) => {
@@ -3715,7 +3790,7 @@ function renderPreviewSidebarThumb(pageIndex, wrapEl){
   return renderQueue.add(async ()=>{
     try{
       if(!currentPreviewPdfjsDoc) return;
-      const page = await currentPreviewPdfjsDoc.getPage(pageIndex + 1);
+      const page = await getPdfJsPageCached(currentPreviewPdfjsDoc, pageIndex + 1);
       const baseViewport = page.getViewport({ scale: 1, rotation: page.rotate });
       const scale = Math.min(140 / baseViewport.width, 170 / baseViewport.height);
       const viewport = page.getViewport({ scale, rotation: page.rotate });
@@ -3729,33 +3804,55 @@ function renderPreviewSidebarThumb(pageIndex, wrapEl){
   });
 }
 
-async function renderPreviewActivePage(){
+async function renderPreviewActivePage(options={}){
   if(!currentPreviewPdfjsDoc) return;
   const token=++previewActiveRenderToken;
-  resetPreviewZoomTransform();
-  previewCanvasContainer.innerHTML = '<div class="skeleton" style="width:300px;height:400px;border-radius:4px;"></div>';
+  const keepVisible=!!options.keepVisible;
+  const preserveTransform=!!options.preserveTransform;
+  if(!preserveTransform) resetPreviewZoomTransform();
+  if(!keepVisible) previewCanvasContainer.innerHTML = '<div class="skeleton" style="width:300px;height:400px;border-radius:4px;"></div>';
   try{
-    const page = await currentPreviewPdfjsDoc.getPage(currentPreviewPageIndex + 1);
+    const page = await getPdfJsPageCached(currentPreviewPdfjsDoc, currentPreviewPageIndex + 1);
     const baseViewport = page.getViewport({ scale: 1, rotation: page.rotate });
-    const targetWidth = Math.max(900, Math.min(1500, (previewViewport.clientWidth || 1000) * Math.min(1.5, window.devicePixelRatio || 1)));
-    const scale = targetWidth / baseViewport.width;
-    const viewport = page.getViewport({ scale, rotation: page.rotate });
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.ceil(viewport.width);
-    canvas.height = Math.ceil(viewport.height);
-    await page.render({ canvasContext: canvas.getContext('2d', {alpha:false}), viewport }).promise;
-    if(currentPreviewCanvasDecorator) currentPreviewCanvasDecorator(canvas, currentPreviewPageIndex);
+
+    // Kích thước HIỂN THỊ cố định theo viewport. Zoom chỉ thay đổi transform;
+    // độ phân giải bitmap bên trong sẽ được render lại tương ứng với mức zoom.
+    const maxW=Math.max(320,(previewViewport.clientWidth||1000)-42);
+    const maxH=Math.max(320,(previewViewport.clientHeight||650)-34);
+    const displayScale=Math.max(0.05,Math.min(maxW/baseViewport.width,maxH/baseViewport.height));
+    const cssW=Math.max(1,baseViewport.width*displayScale);
+    const cssH=Math.max(1,baseViewport.height*displayScale);
+
+    const dpr=Math.min(1.5,Math.max(1,window.devicePixelRatio||1));
+    const requestedQuality=Math.max(1,prevZoomScale*dpr);
+    const maxQualityByPixels=Math.sqrt(PREVIEW_MAX_RENDER_PIXELS/Math.max(1,cssW*cssH));
+    const quality=Math.max(1,Math.min(requestedQuality,maxQualityByPixels,6));
+    const viewport=page.getViewport({scale:displayScale*quality,rotation:page.rotate});
+
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.ceil(viewport.width));
+    canvas.height=Math.max(1,Math.ceil(viewport.height));
+    canvas.style.width=cssW+'px';
+    canvas.style.height=cssH+'px';
+    const ctx=canvas.getContext('2d',{alpha:false});
+    await page.render({canvasContext:ctx,viewport}).promise;
+    if(currentPreviewCanvasDecorator) currentPreviewCanvasDecorator(canvas,currentPreviewPageIndex);
     if(token!==previewActiveRenderToken || !currentPreviewPdfjsDoc) return;
-    previewCanvasContainer.innerHTML = '';
+
+    previewCanvasContainer.style.width=cssW+'px';
+    previewCanvasContainer.style.height=cssH+'px';
+    previewCanvasContainer.innerHTML='';
     previewCanvasContainer.appendChild(canvas);
+    applyPreviewZoomTransform();
   }catch(err){
     if(token!==previewActiveRenderToken) return;
-    previewCanvasContainer.innerHTML = '<div style="color:var(--danger);font-size:13px;">Lỗi hiển thị trang này</div>';
+    if(!keepVisible) previewCanvasContainer.innerHTML = '<div style="color:var(--danger);font-size:13px;">Lỗi hiển thị trang này</div>';
   }
 }
 
 function closePreviewModal(){
   previewModalBackdrop.style.display = 'none';
+  if(previewZoomRenderTimer){ clearTimeout(previewZoomRenderTimer); previewZoomRenderTimer=null; }
   if(previewThumbObserver){ try{previewThumbObserver.disconnect();}catch(_){} previewThumbObserver=null; }
   ++previewActiveRenderToken;
   currentPreviewBytes = null; currentPreviewFilename = null; currentPreviewSummary = null; currentPreviewPdfjsDoc = null;
@@ -3794,7 +3891,7 @@ previewConfirmBtn.addEventListener('click', async ()=>{
     closeStampModal();
     closeRegionKeepModal();
   }catch(err){
-    console.error(err);
+    debugError(err);
     previewConfirmBtn.disabled=false;
     previewConfirmBtn.textContent=originalText;
     showStatus('Lỗi khi tạo PDF: '+err.message,5000);
@@ -3864,13 +3961,14 @@ let regionPanStartY = 0;
 let regionRenderToken = 0;
 let regionZoomRenderTimer = null;
 let regionThumbObserver = null;
-const REGION_MAX_RENDER_PIXELS = 10000000;
+const REGION_MAX_RENDER_PIXELS = 24000000;
 
 function openRegionKeepModal(){
   regionKeepModalBackdrop.style.display = 'flex';
 }
 function closeRegionKeepModal(){
   regionKeepModalBackdrop.style.display = 'none';
+  if(regionSelectionUiRaf){ cancelAnimationFrame(regionSelectionUiRaf); regionSelectionUiRaf=0; }
   regionSelecting = false;
   regionResizing = false; regionResizeIndex = -1; regionResizeHandle = null;
   regionPanning = false;
@@ -3934,7 +4032,7 @@ async function loadRegionPdfFile(file){
     await renderRegionActivePage();
     showStatus('Đã nạp PDF — chọn trang áp dụng và kéo để thêm một hoặc nhiều vùng');
   }catch(err){
-    console.error(err);
+    debugError(err);
     showStatus('Không đọc được PDF: ' + err.message, 4500);
   }
 }
@@ -4023,7 +4121,7 @@ function renderRegionThumb(pageIndex, wrapEl){
   return renderQueue.add(async ()=>{
     try{
       if(!regionPdfjsDoc) return;
-      const page = await regionPdfjsDoc.getPage(pageIndex + 1);
+      const page = await getPdfJsPageCached(regionPdfjsDoc, pageIndex + 1);
       const base = page.getViewport({ scale:1, rotation:page.rotate });
       const scale = Math.min(110/base.width, 132/base.height);
       const viewport = page.getViewport({ scale, rotation:page.rotate });
@@ -4047,7 +4145,7 @@ async function renderRegionActivePage(options={}){
   const keepVisible = !!options.keepVisible;
   if(!keepVisible) regionCanvasContainer.style.visibility = 'hidden';
   try{
-    const page = await regionPdfjsDoc.getPage(regionPageIndex + 1);
+    const page = await getPdfJsPageCached(regionPdfjsDoc, regionPageIndex + 1);
     const base = page.getViewport({ scale:1, rotation:page.rotate });
     const maxW = Math.max(520, Math.min(920, regionViewport.clientWidth - 34 || 860));
     const maxH = Math.max(360, Math.min(650, regionViewport.clientHeight - 34 || 560));
@@ -4060,7 +4158,7 @@ async function renderRegionActivePage(options={}){
     const dpr = Math.min(1.5, Math.max(1, window.devicePixelRatio || 1));
     const requestedQuality = Math.max(1, regionZoomScale * dpr);
     const maxQualityByPixels = Math.sqrt(REGION_MAX_RENDER_PIXELS / Math.max(1, cssW * cssH));
-    const quality = Math.max(1, Math.min(requestedQuality, maxQualityByPixels, 5));
+    const quality = Math.max(1, Math.min(requestedQuality, maxQualityByPixels, 6));
     const viewport = page.getViewport({ scale:displayScale * quality, rotation:page.rotate });
     if(myToken !== regionRenderToken) return;
 
@@ -4083,7 +4181,7 @@ async function renderRegionActivePage(options={}){
     updateRegionSelectionUI();
   }catch(err){
     if(err && err.name === 'RenderingCancelledException') return;
-    console.error(err);
+    debugError(err);
     regionCanvasContainer.style.visibility = 'visible';
     showStatus('Lỗi hiển thị trang: ' + err.message, 4000);
   }
@@ -4197,7 +4295,15 @@ function updateRegionRunState(){
   const hasPages = regionSelectedPages.size > 0;
   regionKeepRunBtn.disabled = !regionPdfjsDoc || !hasRegions || !hasPages;
 }
+let regionSelectionUiRaf = 0;
 function updateRegionSelectionUI(){
+  if(regionSelectionUiRaf) return;
+  regionSelectionUiRaf = requestAnimationFrame(()=>{
+    regionSelectionUiRaf = 0;
+    updateRegionSelectionUIImmediate();
+  });
+}
+function updateRegionSelectionUIImmediate(){
   renderRegionSelectionBoxes();
   const validRegions = regionSelections.filter(isValidRegionSelection);
   if(validRegions.length === 0){
@@ -4362,7 +4468,7 @@ async function buildRegionKeptPdf(onProgress=null){
   if(!regionBytes || !regionPdfjsDoc || !regionSelections.some(isValidRegionSelection)) throw new Error('Chưa có PDF hoặc vùng chọn');
   if(regionSelectedPages.size === 0) throw new Error('Chưa chọn trang nào để áp dụng');
 
-  const srcDoc = await PDFDocument.load(regionBytes.slice(0));
+  const srcDoc = await PDFDocument.load(regionBytes);
   const outDoc = await PDFDocument.create();
   const srcPages = srcDoc.getPages();
   const total=srcPages.length;
@@ -4383,7 +4489,7 @@ async function buildRegionKeptPdf(onProgress=null){
   selectedIndices.forEach((idx,j)=>embeddedByIndex.set(idx,embeddedPages[j]));
 
   // Chỉ lấy PDF.js page cho các trang thực sự cần cắt.
-  const pdfjsPages=await Promise.all(selectedIndices.map(i=>regionPdfjsDoc.getPage(i+1)));
+  const pdfjsPages=await Promise.all(selectedIndices.map(i=>getPdfJsPageCached(regionPdfjsDoc, i+1)));
   const pdfjsByIndex=new Map();
   selectedIndices.forEach((idx,j)=>pdfjsByIndex.set(idx,pdfjsPages[j]));
   const validRegions=regionSelections.filter(isValidRegionSelection);
@@ -4463,7 +4569,7 @@ regionKeepRunBtn.addEventListener('click', async ()=>{
     );
     previewSub.textContent=pageCount+' trang · xem trước nhanh · PDF vector chỉ tạo khi xác nhận tải';
   }catch(err){
-    console.error(err);
+    debugError(err);
     showStatus('Lỗi khi mở xem trước: '+err.message,5000);
   }finally{
     regionKeepRunBtn.textContent=oldText;
@@ -4607,7 +4713,7 @@ function canvasToArrayBuffer(canvas){
 async function renderOverlayStampPageAsPng(sourceKey, pageIndex){
   const src = sources[sourceKey];
   if(!src) throw new Error('Không tìm thấy PDF dán');
-  const pdfPage = await src.pdfjsDoc.getPage(pageIndex + 1);
+  const pdfPage = await getPdfJsPageCached(src.pdfjsDoc, pageIndex + 1);
   const baseViewport = pdfPage.getViewport({ scale: 1 });
   const maxSide = 2400;
   const scale = Math.min(3, maxSide / Math.max(baseViewport.width, baseViewport.height));
@@ -4769,7 +4875,7 @@ async function runOverlayMerge(){
     const stampSrc = sources[overlayStampSourceKey];
     if(!stampSrc) throw new Error('Không tìm thấy PDF dán');
 
-    const pdfDoc = await PDFDocument.load(baseSrc.bytes.slice(0));
+    const pdfDoc = await PDFDocument.load(baseSrc.bytes);
     const opacity = parseInt(overlayOpacity.value, 10) / 100;
     const pdfPages = pdfDoc.getPages();
 
@@ -4786,13 +4892,13 @@ async function runOverlayMerge(){
         throw new Error('Trình PDF hiện tại chưa hỗ trợ Multiply blend mode');
       }
 
-      const stampDoc = await PDFDocument.load(stampSrc.bytes.slice(0));
+      const stampDoc = await PDFDocument.load(stampSrc.bytes);
       const stampPage = stampDoc.getPage(overlayStampPageIndex);
       vectorStampSize = stampPage.getSize();
 
       // Dùng PDF.js để lấy rotation HIỆU LỰC (kể cả /Rotate kế thừa từ Page Tree).
       // Đây cũng chính là rotation mà phần preview đang dùng để hiển thị.
-      const stampJsPage = await stampSrc.pdfjsDoc.getPage(overlayStampPageIndex + 1);
+      const stampJsPage = await getPdfJsPageCached(stampSrc.pdfjsDoc, overlayStampPageIndex + 1);
       vectorStampRotation = normalizeQuarterRotation(stampJsPage.rotate || stampPage.getRotation().angle || 0);
       const stampViewport = stampJsPage.getViewport({ scale: 1 });
       vectorStampVisualSize = { width: stampViewport.width, height: stampViewport.height };
@@ -4800,7 +4906,7 @@ async function runOverlayMerge(){
       vectorStamp = await pdfDoc.embedPage(stampPage);
       vectorMode = true;
     }catch(vectorErr){
-      console.warn('Không thể ghép vector, chuyển sang PNG dự phòng:', vectorErr);
+      debugWarn('Không thể ghép vector, chuyển sang PNG dự phòng:', vectorErr);
     }
 
     if(vectorMode){
@@ -4815,7 +4921,7 @@ async function runOverlayMerge(){
         // stamp thêm 90 lần nữa.
         let targetRotation = normalizeQuarterRotation(page.getRotation().angle || 0);
         try{
-          const targetJsPage = await baseSrc.pdfjsDoc.getPage(idx + 1);
+          const targetJsPage = await getPdfJsPageCached(baseSrc.pdfjsDoc, idx + 1);
           targetRotation = normalizeQuarterRotation(targetJsPage.rotate || targetRotation);
         }catch(_e){}
 
@@ -4875,7 +4981,7 @@ async function runOverlayMerge(){
       finalCount
     );
   }catch(err){
-    console.error(err);
+    debugError(err);
     showStatus('Lỗi khi ghép lồng: ' + err.message, 4500);
   }
 }
@@ -5046,7 +5152,7 @@ async function updateStampPreview(){
     stampPreviewImg.style.transform = '';
 
     const { ox, oy } = getStampOffsetPoints();
-    const pdfPage = await sources[page.sourceKey].pdfjsDoc.getPage(page.origPageIndex + 1);
+    const pdfPage = await getPdfJsPageCached(sources[page.sourceKey].pdfjsDoc, page.origPageIndex + 1);
     const pageViewport = pdfPage.getViewport({ scale: 1, rotation: (((pdfPage.rotate || 0) + page.rotation) % 360 + 360) % 360 });
     const offsetXPct = Math.min(95, (ox / pageViewport.width) * 100);
     const offsetYPct = Math.min(95, (oy / pageViewport.height) * 100);
@@ -5100,7 +5206,7 @@ async function runStampApply(){
     const bytes = await outDoc.save();
     await deliverPdfResult(bytes, makeDefaultOutputName('dong-dau'), 'Xem trước tài liệu đã đóng dấu', getExportChangeSummary(outputPages.length, 'đóng dấu/chữ ký'), outputPages.length);
   }catch(err){
-    console.error(err);
+    debugError(err);
     showStatus('Lỗi khi đóng dấu: ' + err.message, 4500);
   }
 }
@@ -5145,7 +5251,7 @@ async function detectPageRotation(sourceKey, origPageIndex, currentExtraRotation
   const src = sources[sourceKey];
   if(!src) return null;
   try{
-    const pdfPage = await src.pdfjsDoc.getPage(origPageIndex+1);
+    const pdfPage = await getPdfJsPageCached(src.pdfjsDoc, origPageIndex+1);
     const textContent = await pdfPage.getTextContent();
     if(!textContent.items.length) return null;
     const totalRotation = (((pdfPage.rotate||0) + currentExtraRotation) % 360 + 360) % 360;
@@ -5241,6 +5347,9 @@ let translateX = 0;
 let translateY = 0;
 let isDragging = false;
 let startX = 0, startY = 0;
+let viewerRenderToken = 0;
+let viewerZoomRenderTimer = null;
+const VIEWER_MAX_RENDER_PIXELS = 24000000;
 
 function resetZoomTransform() {
   zoomScale = 1;
@@ -5259,13 +5368,23 @@ function applyZoomTransform() {
   }
 }
 
+function scheduleViewerHighResRender(delay=130){
+  if(viewerZoomRenderTimer) clearTimeout(viewerZoomRenderTimer);
+  viewerZoomRenderTimer=setTimeout(()=>{
+    viewerZoomRenderTimer=null;
+    if(viewerIndex!==null) renderViewerCurrent({keepVisible:true,preserveTransform:true});
+  },delay);
+}
+
 function setZoom(newScale) {
   zoomScale = Math.max(0.5, Math.min(5, newScale));
   if (zoomScale === 1) {
     translateX = 0;
     translateY = 0;
   }
+  // Zoom ngay bằng transform, rồi render lại PDF ở độ phân giải tương ứng.
   applyZoomTransform();
+  scheduleViewerHighResRender(140);
 }
 
 function openViewer(idx) {
@@ -5277,27 +5396,65 @@ function openViewer(idx) {
 
 function closeViewer() {
   viewerModalBackdrop.style.display = 'none';
+  if(viewerZoomRenderTimer){ clearTimeout(viewerZoomRenderTimer); viewerZoomRenderTimer=null; }
+  ++viewerRenderToken;
   viewerIndex = null;
   resetZoomTransform();
 }
 
-async function renderViewerCurrent() {
+async function renderViewerCurrent(options={}) {
   if (viewerIndex === null || !outputPages[viewerIndex]) {
     closeViewer();
     return;
   }
-  resetZoomTransform();
-  const page = outputPages[viewerIndex];
-  viewerTitle.textContent = `Trang ${viewerIndex + 1} / ${outputPages.length} — ${page.sourceName}`;
-  viewerImgWrap.innerHTML = '<div class="skeleton" style="width:200px;height:280px;"></div>';
-  
-  await renderGenericThumb(page.sourceKey, page.origPageIndex, page.rotation, 1400, viewerImgWrap);
-  applyZoomTransform();
+  const keepVisible=!!options.keepVisible;
+  const preserveTransform=!!options.preserveTransform;
+  const token=++viewerRenderToken;
+  if(!preserveTransform) resetZoomTransform();
+  const entry = outputPages[viewerIndex];
+  viewerTitle.textContent = `Trang ${viewerIndex + 1} / ${outputPages.length} — ${entry.sourceName}`;
+  if(!keepVisible) viewerImgWrap.innerHTML = '<div class="skeleton" style="width:200px;height:280px;"></div>';
+
+  try{
+    const src=sources[entry.sourceKey];
+    if(!src) throw new Error('Không tìm thấy nguồn PDF');
+    const pdfPage=await getPdfJsPageCached(src.pdfjsDoc, entry.origPageIndex+1);
+    const effectiveRotation=(((pdfPage.rotate||0)+entry.rotation)%360+360)%360;
+    const base=pdfPage.getViewport({scale:1,rotation:effectiveRotation});
+
+    const maxW=Math.max(320,Math.min((viewerImgWrap.clientWidth||1100)-48,window.innerWidth*0.80));
+    const maxH=Math.max(320,Math.min((viewerImgWrap.clientHeight||760)-36,window.innerHeight*0.72));
+    const displayScale=Math.max(0.05,Math.min(maxW/base.width,maxH/base.height));
+    const cssW=Math.max(1,base.width*displayScale);
+    const cssH=Math.max(1,base.height*displayScale);
+
+    const dpr=Math.min(1.5,Math.max(1,window.devicePixelRatio||1));
+    const requestedQuality=Math.max(1,zoomScale*dpr);
+    const maxQualityByPixels=Math.sqrt(VIEWER_MAX_RENDER_PIXELS/Math.max(1,cssW*cssH));
+    const quality=Math.max(1,Math.min(requestedQuality,maxQualityByPixels,6));
+    const viewport=pdfPage.getViewport({scale:displayScale*quality,rotation:effectiveRotation});
+
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.ceil(viewport.width));
+    canvas.height=Math.max(1,Math.ceil(viewport.height));
+    canvas.style.width=cssW+'px';
+    canvas.style.height=cssH+'px';
+    await pdfPage.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport}).promise;
+    if(token!==viewerRenderToken || viewerIndex===null) return;
+
+    viewerImgWrap.innerHTML='';
+    viewerImgWrap.appendChild(canvas);
+    applyZoomTransform();
+  }catch(err){
+    if(token!==viewerRenderToken) return;
+    debugError(err);
+    if(!keepVisible) viewerImgWrap.innerHTML='<div style="color:#fff;font-size:13px;">Lỗi hiển thị trang</div>';
+  }
 }
 
 if (viewerZoomIn) viewerZoomIn.addEventListener('click', () => setZoom(zoomScale + 0.25));
 if (viewerZoomOut) viewerZoomOut.addEventListener('click', () => setZoom(zoomScale - 0.25));
-if (viewerZoomReset) viewerZoomReset.addEventListener('click', resetZoomTransform);
+if (viewerZoomReset) viewerZoomReset.addEventListener('click', () => { resetZoomTransform(); scheduleViewerHighResRender(30); });
 
 viewerImgWrap.addEventListener('wheel', (e) => {
   e.preventDefault();
