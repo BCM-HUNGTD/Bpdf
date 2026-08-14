@@ -104,6 +104,18 @@
   .batch-bar span{ font-size:12.5px; font-weight:700; color: var(--orange-dark); }
   .batch-bar-actions{ display:flex; gap:8px; margin-left:auto; flex-wrap:wrap; }
   .batch-bar-actions .icon-btn{ width:auto; padding:6px 12px; background:#fff; }
+  .move-pages-panel{
+    flex:0 0 100%; display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+    margin-top:2px; padding-top:10px; border-top:1px solid rgba(241,90,16,.18);
+  }
+  .move-pages-panel .move-pages-label{ font-size:12px; color:var(--text); font-weight:600; }
+  .move-pages-panel input{
+    width:88px; min-height:32px; border:1px solid var(--border-strong); border-radius:9px;
+    padding:6px 8px; font:700 12px 'JetBrains Mono',monospace; background:#fff; color:var(--text); text-align:center;
+  }
+  .move-pages-panel input:focus{ outline:2px solid var(--orange-soft-strong); border-color:var(--orange); }
+  .move-pages-panel .move-hint{ font-size:10.5px; color:var(--text-muted); margin-right:auto; }
+  .move-pages-panel .icon-btn{ width:auto; flex:none; padding:6px 11px; }
 
   #mainDropzone{
     border: 2px dashed var(--border-strong); border-radius: var(--radius); padding: 60px 20px;
@@ -942,9 +954,17 @@
       <div class="batch-bar-actions">
         <button class="icon-btn" data-batch="rotate-left">↺ Xoay trái</button>
         <button class="icon-btn" data-batch="rotate-right">↻ Xoay phải</button>
+        <button class="icon-btn" data-batch="move-pages">↔ Move trang</button>
         <button class="icon-btn" data-batch="export-selected">⬇ Xuất riêng</button>
         <button class="icon-btn danger" data-batch="delete">🗑 Xóa</button>
         <button class="icon-btn" data-batch="clear-selection">✕ Bỏ chọn</button>
+      </div>
+      <div id="movePagesPanel" class="move-pages-panel" style="display:none;">
+        <span class="move-pages-label">Di chuyển <b id="movePagesCount">0</b> trang đã chọn đến sau trang</span>
+        <input id="moveAfterPageInput" type="number" min="1" step="1" inputmode="numeric" placeholder="VD: 5" aria-label="Số trang đích">
+        <span class="move-hint">Nhập số trang theo thứ tự hiện tại.</span>
+        <button class="icon-btn" id="confirmMovePagesBtn">↔ Di chuyển</button>
+        <button class="icon-btn" id="cancelMovePagesBtn">Hủy</button>
       </div>
     </div>
 
@@ -1477,6 +1497,11 @@ const secondarySourcesArea = document.getElementById('secondarySourcesArea');
 const selectModeBtn = document.getElementById('selectModeBtn');
 const batchActionBar = document.getElementById('batchActionBar');
 const batchCountLabel = document.getElementById('batchCountLabel');
+const movePagesPanel = document.getElementById('movePagesPanel');
+const movePagesCount = document.getElementById('movePagesCount');
+const moveAfterPageInput = document.getElementById('moveAfterPageInput');
+const confirmMovePagesBtn = document.getElementById('confirmMovePagesBtn');
+const cancelMovePagesBtn = document.getElementById('cancelMovePagesBtn');
 
 const undoBtn = document.getElementById('undoBtn');
 const redoBtn = document.getElementById('redoBtn');
@@ -2059,7 +2084,79 @@ selectModeBtn.addEventListener('click', ()=>{
 function updateBatchBar(){
   batchActionBar.style.display = selectedIds.size>0 ? 'flex' : 'none';
   batchCountLabel.textContent = selectedIds.size + ' trang đã chọn';
+  if(movePagesCount) movePagesCount.textContent = selectedIds.size;
+  if(moveAfterPageInput) moveAfterPageInput.max = String(Math.max(1, outputPages.length));
+  if(selectedIds.size===0 && movePagesPanel) movePagesPanel.style.display = 'none';
 }
+
+function openMovePagesPanel(){
+  if(selectedIds.size===0){ showStatus('Chưa chọn trang nào để di chuyển'); return; }
+  movePagesCount.textContent = selectedIds.size;
+  moveAfterPageInput.min = '1';
+  moveAfterPageInput.max = String(outputPages.length);
+  moveAfterPageInput.value = '';
+  movePagesPanel.style.display = 'flex';
+  setTimeout(()=> moveAfterPageInput.focus(), 0);
+}
+
+function closeMovePagesPanel(){
+  if(movePagesPanel) movePagesPanel.style.display = 'none';
+  if(moveAfterPageInput) moveAfterPageInput.value = '';
+}
+
+function moveSelectedPagesAfterPageNumber(){
+  if(selectedIds.size===0){ showStatus('Chưa chọn trang nào để di chuyển'); closeMovePagesPanel(); return; }
+
+  const targetPageNumber = Number.parseInt(moveAfterPageInput.value, 10);
+  if(!Number.isInteger(targetPageNumber) || targetPageNumber < 1 || targetPageNumber > outputPages.length){
+    showStatus('Vui lòng nhập số trang từ 1 đến ' + outputPages.length);
+    moveAfterPageInput.focus();
+    moveAfterPageInput.select();
+    return;
+  }
+
+  // Trang đích được hiểu theo thứ tự hiện tại, trước khi di chuyển.
+  const targetPage = outputPages[targetPageNumber - 1];
+  if(!targetPage){ showStatus('Không tìm thấy trang đích'); return; }
+  if(selectedIds.has(targetPage.id)){
+    showStatus('Trang đích đang nằm trong nhóm đã chọn. Hãy nhập một trang khác.');
+    moveAfterPageInput.focus();
+    moveAfterPageInput.select();
+    return;
+  }
+
+  // Giữ nguyên thứ tự tương đối của các trang đã chọn khi chuyển chúng thành một nhóm.
+  const movedPages = outputPages.filter(page => selectedIds.has(page.id));
+  const remainingPages = outputPages.filter(page => !selectedIds.has(page.id));
+  const targetIndexAfterRemoval = remainingPages.findIndex(page => page.id === targetPage.id);
+  if(targetIndexAfterRemoval < 0){ showStatus('Không xác định được vị trí trang đích'); return; }
+
+  const beforeIds = outputPages.map(page => page.id).join('|');
+  remainingPages.splice(targetIndexAfterRemoval + 1, 0, ...movedPages);
+  const afterIds = remainingPages.map(page => page.id).join('|');
+  outputPages = remainingPages;
+  lastClickedIndex = null;
+  closeMovePagesPanel();
+
+  if(beforeIds === afterIds){
+    updateBatchBar();
+    renderOutput();
+    showStatus('Các trang đã ở đúng vị trí này');
+    return;
+  }
+
+  pushHistory();
+  updateBatchBar();
+  renderOutput();
+  showStatus('Đã di chuyển ' + movedPages.length + ' trang đến sau trang ' + targetPageNumber);
+}
+
+if(confirmMovePagesBtn) confirmMovePagesBtn.addEventListener('click', moveSelectedPagesAfterPageNumber);
+if(cancelMovePagesBtn) cancelMovePagesBtn.addEventListener('click', closeMovePagesPanel);
+if(moveAfterPageInput) moveAfterPageInput.addEventListener('keydown', e=>{
+  if(e.key==='Enter') moveSelectedPagesAfterPageNumber();
+  if(e.key==='Escape') closeMovePagesPanel();
+});
 
 function updateSelectModeUI() {
   document.querySelectorAll('.page-card').forEach(card => {
@@ -2115,6 +2212,10 @@ document.querySelectorAll('[data-batch]').forEach(btn=> btn.addEventListener('cl
     updateBatchBar(); 
     updateSelectModeUI(); 
     return; 
+  }
+  if(action==='move-pages'){
+    openMovePagesPanel();
+    return;
   }
   if(action==='export-selected'){
     exportSelectedPages();
