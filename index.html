@@ -885,6 +885,44 @@
     .region-bottom-row{ grid-template-columns:1fr; }
   }
 
+
+
+  /* ================= Compress PDF ================= */
+  .compress-box{ max-width:720px; }
+  .compress-presets{ display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin:12px 0 14px; }
+  .compress-preset{
+    position:relative; border:1.5px solid var(--border); border-radius:14px; background:#fff;
+    padding:15px 14px; cursor:pointer; transition:.14s ease; min-height:54px; display:flex; align-items:center;
+  }
+  .compress-preset:hover{ border-color:var(--orange); transform:translateY(-1px); box-shadow:0 8px 20px rgba(58,38,18,.07); }
+  .compress-preset.active{ border-color:var(--orange); background:#FFF7F0; box-shadow:0 0 0 3px var(--orange-soft); }
+  .compress-preset input{ position:absolute; opacity:0; pointer-events:none; }
+  .compress-preset .cp-title{ font-size:13.5px; font-weight:800; color:var(--text); margin:0; }
+  .compress-preset.active .cp-title{ color:var(--orange-dark); }
+  .compress-custom{ border:1px solid var(--border); border-radius:13px; background:#FAF8F4; padding:12px; margin-bottom:14px; }
+  .compress-custom-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:9px; }
+  .compress-custom-title{ font-size:12px; font-weight:800; }
+  .compress-custom-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .compress-field label{ display:block; font-size:10.5px; font-weight:700; color:var(--text-muted); margin-bottom:5px; }
+  .compress-field-row{ display:flex; align-items:center; gap:8px; }
+  .compress-field input[type="range"]{ flex:1; accent-color:var(--orange); }
+  .compress-value{ min-width:58px; text-align:right; font:700 11px 'JetBrains Mono',monospace; color:var(--text); }
+  .compress-progress{ display:none; margin:10px 0 12px; border:1px solid var(--border); border-radius:12px; background:#FAFAF8; padding:10px; }
+  .compress-progress-head{ display:flex; justify-content:space-between; gap:10px; font-size:11.5px; font-weight:700; margin-bottom:7px; }
+  .compress-progress-track{ height:8px; background:#EAE5DC; border-radius:999px; overflow:hidden; }
+  .compress-progress-bar{ height:100%; width:0%; background:linear-gradient(90deg,#FF7A2E,var(--orange)); transition:width .12s ease; }
+  .compress-result{ display:none; border:1px solid rgba(42,145,72,.28); background:#F2FBF4; border-radius:13px; padding:12px; margin:10px 0 12px; }
+  .compress-result.warn{ border-color:#E9D29D; background:#FFF8EB; }
+  .compress-result-title{ font-size:12.5px; font-weight:800; margin-bottom:7px; }
+  .compress-result-stats{ display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:10px; }
+  .compress-stat{ background:#fff; border:1px solid rgba(0,0,0,.07); border-radius:10px; padding:9px; text-align:center; }
+  .compress-stat span{ display:block; font-size:9.5px; color:var(--text-muted); font-weight:700; margin-bottom:3px; text-transform:uppercase; letter-spacing:.4px; }
+  .compress-stat b{ font:800 14px 'JetBrains Mono',monospace; }
+  .compress-arrow{ font-size:18px; color:var(--orange-dark); font-weight:800; }
+  .compress-saving{ margin-top:8px; font-size:11.5px; font-weight:800; text-align:center; color:#28743A; }
+  .compress-result.warn .compress-saving{ color:#8A641B; }
+  @media(max-width:720px){ .compress-presets{ grid-template-columns:1fr; } .compress-custom-grid{ grid-template-columns:1fr; } }
+
 </style>
 </head>
 <body>
@@ -928,6 +966,7 @@
     <div class="nav-section">
       <div class="nav-label">Xuất file</div>
       <button class="nav-btn" id="exportBtn"><span class="ico">⬇</span> Tải PDF kết quả</button>
+      <button class="nav-btn" id="compressPdfBtn"><span class="ico">🗜️</span> Nén PDF</button>
       <button class="nav-btn" id="splitRangeBtn"><span class="ico">✂️</span> Tách PDF theo khoảng trang</button>
       <button class="nav-btn" id="deleteRangeBtn"><span class="ico">🧹</span> Xóa theo khoảng trang</button>
     </div>
@@ -997,6 +1036,74 @@
 </div>
 
 <div id="status"></div>
+
+<!-- ============ Modal: Nén PDF ============ -->
+<div id="compressModalBackdrop" class="modal-backdrop" style="display:none;">
+  <div class="modal-box compress-box">
+    <div class="modal-head">
+      <div>
+        <h3>🗜️ Nén PDF</h3>
+      </div>
+      <button class="modal-x" id="compressCloseBtn">✕</button>
+    </div>
+
+    <div class="compress-presets" id="compressPresets">
+      <label class="compress-preset active" data-mode="balanced">
+        <input type="radio" name="compressMode" value="balanced" checked>
+        <div class="cp-title">Nén cân bằng</div>
+      </label>
+      <label class="compress-preset" data-mode="strong">
+        <input type="radio" name="compressMode" value="strong">
+        <div class="cp-title">Nén mạnh</div>
+      </label>
+    </div>
+
+    <div class="compress-custom" id="compressCustomBox">
+      <div class="compress-custom-head">
+        <div class="compress-custom-title">Tùy chỉnh</div>
+        <span class="selected-pages-label" id="compressPageInfo">0 trang</span>
+      </div>
+      <div class="compress-custom-grid">
+        <div class="compress-field">
+          <label for="compressDpi">Độ phân giải (DPI)</label>
+          <div class="compress-field-row">
+            <input type="range" id="compressDpi" min="120" max="200" step="5" value="160">
+            <span class="compress-value" id="compressDpiValue">160 DPI</span>
+          </div>
+        </div>
+        <div class="compress-field">
+          <label for="compressQuality">Chất lượng ảnh nhúng</label>
+          <div class="compress-field-row">
+            <input type="range" id="compressQuality" min="45" max="88" step="1" value="70">
+            <span class="compress-value" id="compressQualityValue">70%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="compress-progress" id="compressProgress">
+      <div class="compress-progress-head"><span id="compressProgressText">Đang chuẩn bị…</span><span id="compressProgressPct">0%</span></div>
+      <div class="compress-progress-track"><div class="compress-progress-bar" id="compressProgressBar"></div></div>
+    </div>
+
+    <div class="compress-result" id="compressResult">
+      <div class="compress-result-title" id="compressResultTitle">Nén hoàn tất</div>
+      <div class="compress-result-stats">
+        <div class="compress-stat"><span>Trước</span><b id="compressBeforeSize">—</b></div>
+        <div class="compress-arrow">→</div>
+        <div class="compress-stat"><span>Sau</span><b id="compressAfterSize">—</b></div>
+      </div>
+      <div class="compress-saving" id="compressSavingText">—</div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="nav-btn btn-plain" id="compressCancelBtn">Hủy</button>
+      <button class="nav-btn orange" id="compressSaveBtn" style="display:none;">⬇ Lưu PDF nén</button>
+      <button class="nav-btn orange" id="compressRunBtn">🗜️ Bắt đầu nén</button>
+    </div>
+  </div>
+</div>
+
 
 
 <!-- ============ Modal: Giữ vùng / Xóa ngoài vùng ============ -->
@@ -1482,6 +1589,7 @@ const mainDropzone = document.getElementById('mainDropzone');
 const mainFileInput = document.getElementById('mainFileInput');
 const importMainBtn = document.getElementById('importMainBtn');
 const exportBtn = document.getElementById('exportBtn');
+const compressPdfBtn = document.getElementById('compressPdfBtn');
 const splitRangeBtn = document.getElementById('splitRangeBtn');
 const deleteRangeBtn = document.getElementById('deleteRangeBtn');
 const grid = document.getElementById('grid');
@@ -1681,6 +1789,7 @@ mainDropzone.addEventListener('click', ()=> mainFileInput.click());
 mainDropzone.addEventListener('drop', e=> handleMainFiles(e.dataTransfer.files));
 
 exportBtn.addEventListener('click', exportPdf);
+if(compressPdfBtn) compressPdfBtn.addEventListener('click', openCompressModal);
 if(splitRangeBtn) splitRangeBtn.addEventListener('click', openSplitRangeModal);
 if(deleteRangeBtn) deleteRangeBtn.addEventListener('click', openDeleteRangeModal);
 
@@ -3539,6 +3648,474 @@ async function buildMergedDocument(pagesList){
   }
   return outDoc;
 }
+
+
+
+// ================= Compress PDF =================
+const compressModalBackdrop = document.getElementById('compressModalBackdrop');
+const compressCloseBtn = document.getElementById('compressCloseBtn');
+const compressCancelBtn = document.getElementById('compressCancelBtn');
+const compressRunBtn = document.getElementById('compressRunBtn');
+const compressSaveBtn = document.getElementById('compressSaveBtn');
+const compressDpi = document.getElementById('compressDpi');
+const compressQuality = document.getElementById('compressQuality');
+const compressDpiValue = document.getElementById('compressDpiValue');
+const compressQualityValue = document.getElementById('compressQualityValue');
+const compressCustomBox = document.getElementById('compressCustomBox');
+const compressPageInfo = document.getElementById('compressPageInfo');
+const compressProgress = document.getElementById('compressProgress');
+const compressProgressText = document.getElementById('compressProgressText');
+const compressProgressPct = document.getElementById('compressProgressPct');
+const compressProgressBar = document.getElementById('compressProgressBar');
+const compressResult = document.getElementById('compressResult');
+const compressResultTitle = document.getElementById('compressResultTitle');
+const compressBeforeSize = document.getElementById('compressBeforeSize');
+const compressAfterSize = document.getElementById('compressAfterSize');
+const compressSavingText = document.getElementById('compressSavingText');
+
+let compressResultBytes = null;
+let compressResultFilename = '';
+let compressBusy = false;
+let compressCancelRequested = false;
+
+const COMPRESS_PRESETS = {
+  // Dùng Ghostscript pdfwrite để GIỮ text/font/vector. DPI chỉ áp dụng cho ảnh nhúng.
+  balanced: { dpi: 160, quality: 0.70, label: 'Nén cân bằng', suffix: 'nen-can-bang', pdfSettings: '/ebook' },
+  strong:   { dpi: 150, quality: 0.58, label: 'Nén mạnh Hybrid', suffix: 'nen-manh-hybrid', pdfSettings: '/screen' }
+};
+
+const GS_MODULE_URL = 'https://cdn.jsdelivr.net/npm/@jspawn/ghostscript-wasm@0.0.2/gs.mjs';
+const GS_WASM_URL = 'https://cdn.jsdelivr.net/npm/@jspawn/ghostscript-wasm@0.0.2/gs.wasm';
+let ghostscriptFactoryPromise = null;
+
+function formatFileSize(bytes){
+  const n = Number(bytes) || 0;
+  if(n < 1024) return n + ' B';
+  const units = ['KB','MB','GB'];
+  let v = n / 1024, i = 0;
+  while(v >= 1024 && i < units.length - 1){ v /= 1024; i++; }
+  return v.toFixed(v >= 100 ? 0 : v >= 10 ? 1 : 2) + ' ' + units[i];
+}
+function getCompressMode(){
+  return document.querySelector('input[name="compressMode"]:checked')?.value || 'balanced';
+}
+function updateCompressPresetUI(mode){
+  document.querySelectorAll('.compress-preset').forEach(el=>el.classList.toggle('active', el.dataset.mode===mode));
+  const preset = COMPRESS_PRESETS[mode] || COMPRESS_PRESETS.balanced;
+  if(mode === 'strong'){
+    compressDpi.min = '120';
+    compressDpi.max = '180';
+    compressQuality.min = '42';
+    compressQuality.max = '72';
+  }else{
+    compressDpi.min = '130';
+    compressDpi.max = '220';
+    compressQuality.min = '50';
+    compressQuality.max = '90';
+  }
+  compressDpi.value = preset.dpi;
+  compressQuality.value = Math.round(preset.quality * 100);
+  compressCustomBox.style.opacity = '1';
+  compressDpi.disabled = false;
+  compressQuality.disabled = false;
+  updateCompressSliderLabels();
+}
+function updateCompressSliderLabels(){
+  compressDpiValue.textContent = compressDpi.value + ' DPI';
+  compressQualityValue.textContent = compressQuality.value + '%';
+}
+function resetCompressResult(){
+  compressResultBytes = null;
+  compressResultFilename = '';
+  compressResult.style.display = 'none';
+  compressResult.classList.remove('warn');
+  compressSaveBtn.style.display = 'none';
+  compressProgress.style.display = 'none';
+  compressProgressBar.style.width = '0%';
+  compressProgressPct.textContent = '0%';
+  compressRunBtn.textContent = '🗜️ Bắt đầu nén';
+  compressRunBtn.classList.add('orange');
+  compressRunBtn.classList.remove('btn-plain');
+  compressSaveBtn.classList.add('orange');
+}
+function openCompressModal(){
+  if(outputPages.length === 0){ showStatus('Chưa có PDF để nén'); return; }
+  resetCompressResult();
+  compressPageInfo.textContent = outputPages.length + ' trang';
+  compressModalBackdrop.style.display = 'flex';
+  updateCompressPresetUI(getCompressMode());
+}
+function closeCompressModal(){
+  if(compressBusy){ compressCancelRequested = true; return; }
+  compressModalBackdrop.style.display = 'none';
+}
+function setCompressProgress(done, total, text){
+  const pct = total ? Math.max(0, Math.min(100, Math.round(done / total * 100))) : 0;
+  compressProgress.style.display = 'block';
+  compressProgressText.textContent = text || ('Đang xử lý ' + done + '/' + total + ' trang…');
+  compressProgressPct.textContent = pct + '%';
+  compressProgressBar.style.width = pct + '%';
+}
+function canvasToJpegBytes(canvas, quality){
+  return new Promise((resolve,reject)=>{
+    canvas.toBlob(async blob=>{
+      if(!blob){ reject(new Error('Không tạo được ảnh JPEG')); return; }
+      try{ resolve(new Uint8Array(await blob.arrayBuffer())); }
+      catch(err){ reject(err); }
+    }, 'image/jpeg', quality);
+  });
+}
+function canvasToPngBytes(canvas){
+  return new Promise((resolve,reject)=>{
+    canvas.toBlob(async blob=>{
+      if(!blob){ reject(new Error('Không tạo được ảnh PNG')); return; }
+      try{ resolve(new Uint8Array(await blob.arrayBuffer())); }
+      catch(err){ reject(err); }
+    }, 'image/png');
+  });
+}
+function makeBilevelCanvas(source, threshold=212){
+  const c=document.createElement('canvas');
+  c.width=source.width; c.height=source.height;
+  const cx=c.getContext('2d', {alpha:false, willReadFrequently:true});
+  cx.fillStyle='#fff'; cx.fillRect(0,0,c.width,c.height);
+  cx.drawImage(source,0,0);
+  const img=cx.getImageData(0,0,c.width,c.height);
+  const d=img.data;
+  // Nhị phân hóa tài liệu kỹ thuật: nền sạch trắng, chữ/đường nét đen tuyệt đối.
+  // PNG/Flate nén kiểu trang này hiệu quả hơn JPEG và không tạo quầng nhòe quanh chữ.
+  for(let i=0;i<d.length;i+=4){
+    const y = 0.2126*d[i] + 0.7152*d[i+1] + 0.0722*d[i+2];
+    const v = y < threshold ? 0 : 255;
+    d[i]=v; d[i+1]=v; d[i+2]=v; d[i+3]=255;
+  }
+  cx.putImageData(img,0,0);
+  return c;
+}
+function analyzeDocumentCanvas(canvas){
+  try{
+    // Chỉ lấy mẫu ở canvas nhỏ để tránh đọc hàng chục triệu pixel của trang gốc.
+    const sw = Math.min(144, Math.max(48, canvas.width));
+    const sh = Math.max(1, Math.round(sw * canvas.height / Math.max(1, canvas.width)));
+    const sample = document.createElement('canvas');
+    sample.width = sw; sample.height = Math.min(180, sh);
+    const sx = sample.getContext('2d', {alpha:false, willReadFrequently:true});
+    sx.fillStyle='#fff'; sx.fillRect(0,0,sample.width,sample.height);
+    sx.drawImage(canvas,0,0,sample.width,sample.height);
+    const data = sx.getImageData(0,0,sample.width,sample.height).data;
+    let total=0, gray=0, nearWhite=0, dark=0, mid=0;
+    for(let i=0;i<data.length;i+=4){
+      const r=data[i], g=data[i+1], b=data[i+2];
+      const mx=Math.max(r,g,b), mn=Math.min(r,g,b);
+      const y=0.2126*r+0.7152*g+0.0722*b;
+      total++;
+      if(mx-mn <= 14) gray++;
+      if(y >= 238) nearWhite++;
+      else if(y <= 110) dark++;
+      else mid++;
+    }
+    sample.width=1; sample.height=1;
+    const grayRatio = total ? gray/total : 0;
+    const whiteRatio = total ? nearWhite/total : 0;
+    const darkRatio = total ? dark/total : 0;
+    return {
+      mostlyGray: grayRatio > 0.94,
+      lineArt: grayRatio > 0.91 && whiteRatio > 0.63 && darkRatio < 0.27,
+      grayRatio, whiteRatio, darkRatio
+    };
+  }catch(_){ return {mostlyGray:false,lineArt:false,grayRatio:0,whiteRatio:0,darkRatio:0}; }
+}
+function isMostlyGrayCanvas(canvas){ return analyzeDocumentCanvas(canvas).mostlyGray; }
+function makeGrayCanvas(source, documentBoost=false){
+  const c=document.createElement('canvas');
+  c.width=source.width; c.height=source.height;
+  const cx=c.getContext('2d', {alpha:false});
+  cx.fillStyle='#fff'; cx.fillRect(0,0,c.width,c.height);
+  // Với hồ sơ kỹ thuật: tăng tương phản nhẹ để nền gần trắng thành trắng và nét chữ đậm hơn.
+  // Nhờ vậy JPEG tạo ít nhiễu quanh chữ, vừa rõ hơn vừa nhỏ hơn.
+  cx.filter = documentBoost ? 'grayscale(1) contrast(1.24) brightness(1.035)' : 'grayscale(1)';
+  cx.drawImage(source,0,0);
+  cx.filter='none';
+  return c;
+}
+async function getGhostscriptFactory(){
+  if(!ghostscriptFactoryPromise){
+    ghostscriptFactoryPromise = import(GS_MODULE_URL).then(mod=>{
+      if(!mod || typeof mod.default !== 'function') throw new Error('Không tải được Ghostscript WASM');
+      return mod.default;
+    }).catch(err=>{
+      ghostscriptFactoryPromise = null;
+      throw err;
+    });
+  }
+  return ghostscriptFactoryPromise;
+}
+function qualityToGsQFactor(quality){
+  // Ghostscript: QFactor càng thấp thì JPEG càng đẹp. Chuyển slider 45–92% sang ~0.78–0.18.
+  const q = Math.max(45, Math.min(92, Number(quality)||76));
+  const t = (q - 45) / (92 - 45);
+  return Math.max(0.18, Math.min(0.78, 0.78 - t * 0.60));
+}
+async function ghostscriptCompressPdf(baseBytes, mode, dpi, quality, onProgress){
+  if(compressCancelRequested) throw new Error('__COMPRESS_CANCELLED__');
+  onProgress?.(0, 4, 'Đang tải engine nén rõ nét…');
+  const createGs = await getGhostscriptFactory();
+  if(compressCancelRequested) throw new Error('__COMPRESS_CANCELLED__');
+  onProgress?.(1, 4, 'Đang khởi tạo Ghostscript…');
+  const gs = await createGs({
+    noInitialRun: true,
+    locateFile: path => path && path.endsWith('.wasm') ? GS_WASM_URL : path,
+    print: ()=>{},
+    printErr: ()=>{}
+  });
+  if(!gs?.FS || typeof gs.callMain !== 'function') throw new Error('Ghostscript không khởi tạo được');
+  const inputName = 'bpdf_input.pdf';
+  const outputName = 'bpdf_output.pdf';
+  try{
+    try{ gs.FS.unlink(inputName); }catch(_){ }
+    try{ gs.FS.unlink(outputName); }catch(_){ }
+    gs.FS.writeFile(inputName, baseBytes instanceof Uint8Array ? baseBytes : new Uint8Array(baseBytes));
+    if(compressCancelRequested) throw new Error('__COMPRESS_CANCELLED__');
+    onProgress?.(2, 4, 'Đang tối ưu ảnh, font và vector…');
+
+    const imageDpi = Math.max(72, Math.round(Number(dpi)||150));
+    const monoDpi = Math.max(300, Math.min(600, Math.round(imageDpi * 2.5)));
+    const qFactor = qualityToGsQFactor(quality).toFixed(3);
+    const preset = COMPRESS_PRESETS[mode] || COMPRESS_PRESETS.balanced;
+    const jpegDict = `<< /ColorImageDict << /QFactor ${qFactor} /Blend 1 /ColorTransform 1 /HSamples [2 1 1 2] /VSamples [2 1 1 2] >> /ColorACSImageDict << /QFactor ${qFactor} /Blend 1 /ColorTransform 1 /HSamples [2 1 1 2] /VSamples [2 1 1 2] >> /GrayImageDict << /QFactor ${qFactor} /Blend 1 >> /GrayACSImageDict << /QFactor ${qFactor} /Blend 1 >> >> setdistillerparams`;
+    const args = [
+      '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dQUIET',
+      '-sDEVICE=pdfwrite',
+      '-dCompatibilityLevel=1.5',
+      '-dPDFSETTINGS=' + preset.pdfSettings,
+      '-dDetectDuplicateImages=true',
+      '-dCompressFonts=true', '-dCompressStreams=true', '-dSubsetFonts=true', '-dEmbedAllFonts=true',
+      '-dPreserveAnnots=true', '-dMaxInlineImageSize=0',
+      '-dAutoFilterColorImages=false', '-dColorImageFilter=/DCTEncode', '-dEncodeColorImages=true',
+      '-dAutoFilterGrayImages=false', '-dGrayImageFilter=/DCTEncode', '-dEncodeGrayImages=true',
+      '-dPassThroughJPEGImages=false', '-dPassThroughJPXImages=false',
+      '-dDownsampleColorImages=true', '-dColorImageDownsampleType=/Bicubic', '-dColorImageResolution=' + imageDpi, '-dColorImageDownsampleThreshold=1.0',
+      '-dDownsampleGrayImages=true', '-dGrayImageDownsampleType=/Bicubic', '-dGrayImageResolution=' + imageDpi, '-dGrayImageDownsampleThreshold=1.0',
+      '-dDownsampleMonoImages=true', '-dMonoImageDownsampleType=/Subsample', '-dMonoImageResolution=' + monoDpi, '-dMonoImageDownsampleThreshold=1.0',
+      '-sOutputFile=' + outputName,
+      '-c', jpegDict, '-f', inputName
+    ];
+    const exitCode = await Promise.resolve(gs.callMain(args));
+    if(compressCancelRequested) throw new Error('__COMPRESS_CANCELLED__');
+    if(Number(exitCode) !== 0) throw new Error('Ghostscript dừng với mã ' + exitCode);
+    onProgress?.(3, 4, 'Đang hoàn thiện PDF…');
+    const out = gs.FS.readFile(outputName, { encoding:'binary' });
+    const result = new Uint8Array(out);
+    if(!result.length) throw new Error('Ghostscript không tạo được PDF đầu ra');
+    onProgress?.(4, 4, 'Đã nén rõ nét');
+    return result;
+  }finally{
+    try{ gs.FS.unlink(inputName); }catch(_){ }
+    try{ gs.FS.unlink(outputName); }catch(_){ }
+  }
+}
+
+async function rasterCompressPdf(baseBytes, dpi, quality, onProgress, documentOptimize=false){
+  const srcBytes = baseBytes instanceof Uint8Array ? baseBytes.slice() : new Uint8Array(baseBytes);
+  const loadingTask = pdfjsLib.getDocument({ data: srcBytes });
+  const srcPdf = await loadingTask.promise;
+  const outDoc = await PDFDocument.create();
+  const total = srcPdf.numPages;
+  const MAX_PIXELS = 18_000_000;
+  const MAX_SIDE = 15000;
+  try{
+    for(let i=1;i<=total;i++){
+      if(compressCancelRequested) throw new Error('__COMPRESS_CANCELLED__');
+      onProgress?.(i-1,total,'Đang nén trang ' + i + '/' + total + '…');
+      const page = await srcPdf.getPage(i);
+      const baseViewport = page.getViewport({ scale:1 });
+      let scale = Math.max(0.5, dpi / 72);
+      let viewport = page.getViewport({ scale });
+      const px = viewport.width * viewport.height;
+      let safeFactor = 1;
+      if(px > MAX_PIXELS) safeFactor = Math.min(safeFactor, Math.sqrt(MAX_PIXELS / px));
+      if(Math.max(viewport.width, viewport.height) > MAX_SIDE) safeFactor = Math.min(safeFactor, MAX_SIDE / Math.max(viewport.width, viewport.height));
+      if(safeFactor < 1){
+        scale *= safeFactor;
+        viewport = page.getViewport({ scale });
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(viewport.width));
+      canvas.height = Math.max(1, Math.round(viewport.height));
+      const ctx = canvas.getContext('2d', { alpha:false });
+      await page.render({ canvasContext:ctx, viewport, background:'rgb(255,255,255)' }).promise;
+      let encodeCanvas = canvas;
+      let tempCanvas = null;
+      const docInfo = analyzeDocumentCanvas(canvas);
+      const useBilevel = !!(documentOptimize && docInfo.lineArt);
+      const outPage = outDoc.addPage([baseViewport.width, baseViewport.height]);
+      if(useBilevel){
+        // Hồ sơ kỹ thuật trắng/đen: raster DPI cao rồi nhị phân PNG.
+        // Chữ và đường kẻ giữ cạnh sắc, thường nhỏ hơn JPEG rất nhiều.
+        const threshold = docInfo.whiteRatio > 0.82 ? 218 : 208;
+        tempCanvas = makeBilevelCanvas(canvas, threshold);
+        const pngBytes = await canvasToPngBytes(tempCanvas);
+        const png = await outDoc.embedPng(pngBytes);
+        outPage.drawImage(png, { x:0, y:0, width:baseViewport.width, height:baseViewport.height });
+      }else{
+        if(docInfo.mostlyGray){
+          tempCanvas = makeGrayCanvas(canvas, false);
+          encodeCanvas = tempCanvas;
+        }
+        const pageQuality = Math.max(0.24, quality);
+        const jpgBytes = await canvasToJpegBytes(encodeCanvas, pageQuality);
+        const jpg = await outDoc.embedJpg(jpgBytes);
+        outPage.drawImage(jpg, { x:0, y:0, width:baseViewport.width, height:baseViewport.height });
+      }
+      canvas.width = 1; canvas.height = 1;
+      if(tempCanvas){ tempCanvas.width=1; tempCanvas.height=1; }
+      page.cleanup();
+      onProgress?.(i,total,'Đã nén ' + i + '/' + total + ' trang');
+      await new Promise(r=>setTimeout(r,0));
+    }
+    return await outDoc.save({ useObjectStreams:true, addDefaultPage:false, objectsPerTick:30 });
+  }finally{
+    try{ await srcPdf.destroy(); }catch(_){ }
+  }
+}
+async function runCompressPdf(){
+  if(compressBusy || outputPages.length===0) return;
+  compressBusy = true;
+  compressCancelRequested = false;
+  resetCompressResult();
+  compressProgress.style.display = 'block';
+  compressRunBtn.disabled = true;
+  compressSaveBtn.disabled = true;
+  compressCancelBtn.textContent = 'Dừng nén';
+  document.querySelectorAll('input[name="compressMode"], #compressDpi, #compressQuality').forEach(el=>el.disabled=true);
+  try{
+    setCompressProgress(0,1,'Đang dựng PDF hiện tại…');
+    const mergedDoc = await buildMergedDocument(outputPages);
+    const baseBytes = await mergedDoc.save({ useObjectStreams:true, addDefaultPage:false, objectsPerTick:30 });
+    if(compressCancelRequested) throw new Error('__COMPRESS_CANCELLED__');
+
+    const mode = getCompressMode();
+    const preset = COMPRESS_PRESETS[mode] || COMPRESS_PRESETS.balanced;
+    const chosenDpi = Number(compressDpi.value) || preset.dpi;
+    const chosenQualityPct = Number(compressQuality.value) || Math.round(preset.quality*100);
+    let candidateBytes = await ghostscriptCompressPdf(baseBytes, mode, chosenDpi, chosenQualityPct, setCompressProgress);
+    if(compressCancelRequested) throw new Error('__COMPRESS_CANCELLED__');
+
+    const before = baseBytes.length;
+    let firstReduction = before ? (before - candidateBytes.length) / before : 0;
+    let autoRetried = false;
+    let usedHybridRaster = false;
+
+    // Nén cân bằng chỉ giữ vector. Nén mạnh dùng Hybrid khi pdfwrite không giảm đủ.
+    if(mode === 'balanced' && firstReduction < 0.32){
+      const retryDpi = Math.max(130, Math.round(chosenDpi * 0.88));
+      const retryQuality = Math.max(54, chosenQualityPct - 8);
+      setCompressProgress(0, 4, 'Mức giảm còn thấp · đang tối ưu vector/ảnh sâu hơn…');
+      const retryBytes = await ghostscriptCompressPdf(baseBytes, mode, retryDpi, retryQuality, setCompressProgress);
+      if(retryBytes.length < candidateBytes.length) candidateBytes = retryBytes;
+      autoRetried = true;
+    }
+
+    if(mode === 'strong' && firstReduction < 0.58){
+      // Hybrid tài liệu: giữ DPI tương đối cao để chữ/bản vẽ còn sắc, nhưng thử nhiều profile
+      // và tối ưu riêng trang nền trắng / line-art. Dừng sớm khi đã giảm >= 60%.
+      const baseHybridDpi = Math.max(145, Math.min(170, Math.round(chosenDpi || 150)));
+      const userQ = Math.max(0.40, Math.min(0.62, (chosenQualityPct || 58) / 100));
+      const profiles = [
+        { dpi: Math.max(165, baseHybridDpi), q: Math.min(userQ, 0.48), label:'Hybrid đen–trắng sắc nét' },
+        { dpi: Math.max(150, baseHybridDpi-8), q: Math.min(userQ-0.08, 0.40), label:'Hybrid tài liệu lượt 2' },
+        { dpi: Math.max(138, baseHybridDpi-18), q: Math.min(userQ-0.14, 0.34), label:'Hybrid tài liệu lượt 3' },
+        { dpi: Math.max(126, baseHybridDpi-28), q: Math.min(userQ-0.19, 0.29), label:'Hybrid giảm MB sâu' }
+      ];
+      let hybridTried = 0;
+      for(const profile of profiles){
+        const currentReduction = before ? (before - candidateBytes.length) / before : 0;
+        if(currentReduction >= 0.60) break;
+        hybridTried++;
+        setCompressProgress(0, outputPages.length || 1, profile.label + ' · ' + profile.dpi + ' DPI…');
+        const rasterBytes = await rasterCompressPdf(baseBytes, profile.dpi, Math.max(0.22, profile.q), setCompressProgress, true);
+        if(rasterBytes.length < candidateBytes.length){
+          candidateBytes = rasterBytes;
+          usedHybridRaster = true;
+        }
+        if(compressCancelRequested) throw new Error('__COMPRESS_CANCELLED__');
+        autoRetried = hybridTried > 1;
+      }
+    }
+
+    let after = candidateBytes.length;
+    let finalBytes = candidateBytes;
+    let usedOriginal = false;
+    if(after >= before){
+      finalBytes = baseBytes;
+      after = before;
+      usedOriginal = true;
+    }
+
+    compressResultBytes = finalBytes;
+    compressResultFilename = makeDefaultOutputName(preset.suffix);
+    const saved = Math.max(0, before - after);
+    const pct = before ? (saved / before * 100) : 0;
+    compressBeforeSize.textContent = formatFileSize(before);
+    compressAfterSize.textContent = formatFileSize(after);
+    compressResult.style.display = 'block';
+    compressResult.classList.toggle('warn', usedOriginal || pct < 1);
+
+    if(usedOriginal){
+      compressResultTitle.textContent = 'PDF hiện tại đã tối ưu tốt';
+      compressSavingText.textContent = 'Không giảm thêm được dung lượng.';
+    }else{
+      compressResultTitle.textContent = 'Nén hoàn tất ✓';
+      compressSavingText.textContent = 'Giảm ' + formatFileSize(saved) + ' · nhỏ hơn ' + pct.toFixed(pct >= 10 ? 0 : 1) + '%';
+    }
+    setCompressProgress(1,1,'Hoàn tất');
+    compressSaveBtn.style.display = 'inline-flex';
+    compressSaveBtn.disabled = false;
+    compressSaveBtn.classList.add('orange');
+    compressRunBtn.classList.remove('orange');
+    compressRunBtn.classList.add('btn-plain');
+    compressRunBtn.textContent = '🗜️ Nén lại';
+    showStatus('Nén PDF rõ nét hoàn tất ✓', 3000);
+  }catch(err){
+    if(err && err.message === '__COMPRESS_CANCELLED__'){
+      showStatus('Đã dừng nén PDF');
+      compressProgressText.textContent = 'Đã dừng';
+    }else{
+      debugError(err);
+      showStatus('Nén PDF lỗi: ' + (err?.message || err), 6000);
+      compressProgressText.textContent = 'Có lỗi khi nén';
+      compressProgressPct.textContent = '—';
+      compressSavingText.textContent = 'Không thể tải/chạy engine nén rõ nét. Hãy kiểm tra Internet ở lần nén đầu.';
+    }
+  }finally{
+    compressBusy = false;
+    compressRunBtn.disabled = false;
+    compressCancelBtn.textContent = 'Hủy';
+    document.querySelectorAll('input[name="compressMode"]').forEach(el=>el.disabled=false);
+    compressDpi.disabled = false;
+    compressQuality.disabled = false;
+  }
+}
+async function saveCompressedPdf(){
+  if(!compressResultBytes) return;
+  showStatus('Đang mở nơi lưu file…',3000);
+  const result = await savePdfBytes(compressResultBytes, compressResultFilename || makeDefaultOutputName('nen'));
+  if(result && result.cancelled){ showStatus('Đã hủy lưu file'); return; }
+  showStatus(result && result.picked ? 'Đã lưu PDF nén ✓' : 'Đã tải PDF nén ✓');
+}
+
+document.querySelectorAll('input[name="compressMode"]').forEach(input=>input.addEventListener('change',()=>{
+  updateCompressPresetUI(input.value);
+  resetCompressResult();
+}));
+if(compressDpi) compressDpi.addEventListener('input',()=>{ updateCompressSliderLabels(); resetCompressResult(); });
+if(compressQuality) compressQuality.addEventListener('input',()=>{ updateCompressSliderLabels(); resetCompressResult(); });
+if(compressCloseBtn) compressCloseBtn.addEventListener('click', closeCompressModal);
+if(compressCancelBtn) compressCancelBtn.addEventListener('click', closeCompressModal);
+if(compressRunBtn) compressRunBtn.addEventListener('click', runCompressPdf);
+if(compressSaveBtn) compressSaveBtn.addEventListener('click', saveCompressedPdf);
+if(compressModalBackdrop) compressModalBackdrop.addEventListener('click', e=>{ if(e.target===compressModalBackdrop) closeCompressModal(); });
+
 
 // ================= Export =================
 const HEAVY_PDF_PREVIEW_PAGE_THRESHOLD = 300;
@@ -5623,6 +6200,7 @@ document.addEventListener('keydown', (e)=>{
   if(e.key==='Escape'){
     if(viewerModalBackdrop.style.display==='flex') closeViewer();
     else if(objectEditorModalBackdrop && objectEditorModalBackdrop.style.display==='flex') closeObjectEditor();
+    else if(compressModalBackdrop && compressModalBackdrop.style.display==='flex') closeCompressModal();
     else if(previewModalBackdrop.style.display==='flex') closePreviewModal();
     else if(rotationCheckModalBackdrop.style.display==='flex') closeRotationCheckModal();
     else if(stampModalBackdrop.style.display==='flex') closeStampModal();
